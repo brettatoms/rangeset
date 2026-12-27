@@ -21,7 +21,7 @@ each project runs in its own program.
 You need C and C++ compilers, Rust, Node.js with npm, Python 3, Git, and `curl`.
 
 ```sh
-./run.sh           # All the timings, about 2 minutes
+./run.sh           # All the timings, about 3 minutes
 ./run.sh rename    # One task
 ./run.sh memory    # The memory for each range
 ./run.sh test      # Check that each project finds the right ranges
@@ -39,11 +39,12 @@ are spread evenly.
 | `type_and_redraw` | Types 100 characters in the middle of the text. After each one, it finds the ranges on a screen of 50 lines. |
 | `type_at_start` | Does the same at the start of the text. |
 | `type_at_range_end` | Does the same at the end of a range that grows, such as a field in a snippet. |
-| `edit_between_adjacent` | Inserts a character at each of 100 places where one range ends and the next starts, such as colored words. Redraws after each one. |
+| `edit_between_adjacent` | Inserts a character at each of 100 places where one range ends and the next starts, such as colored words. Redraws after each one. With 100 ranges, there are only 99 places. |
 | `rename` | Replaces the exact text of 100 ranges, such as the uses of a symbol. |
 | `replace_all` | Makes 3,240 replacements between ranges. |
 | `many_cursors` | Types 20 characters at each of 100 cursors, which are ranges too. |
-| `refresh` | Removes every range and adds them again, as when new diagnostics arrive. |
+| `refresh` | Removes every range and adds them again in order, as when new diagnostics arrive. |
+| `refresh_unsorted` | Does the same in random order. |
 | `add_and_remove` | Removes a random range and adds one, 1,000 times. |
 | `long_ranges` | Does the same as `type_and_redraw`, with 10% more ranges that cover most of the text. |
 | `page_through` | Shows every screen of the text. |
@@ -56,65 +57,69 @@ Measured on December 27, 2026, on an Apple M3. Lower is better.
 
 | Task | rangeset | Neovim | Emacs | Atom | fresh |
 |---|---|---|---|---|---|
-| `type_and_redraw` | 4.8 µs | 9.2 µs | 12 µs | 62 µs | 8.8 µs |
-| `type_at_start` | 4.0 µs | 9.9 µs | 10 µs | 44 µs | 8.2 µs |
-| `type_at_range_end` | 4.8 µs | 9.9 µs | 13 µs | 67 µs | – |
-| `edit_between_adjacent` | 5.2 µs | 11 µs | 16 µs | – | 12 µs |
-| `rename` | 3.2 µs | 6.9 µs | 20 µs | 30 µs | – |
-| `replace_all` | 104 µs | 201 µs | 524 µs | 869 µs | 1,365 µs |
-| `many_cursors` | 104 µs | 149 µs | 360 µs | 799 µs | 173 µs |
-| `refresh` | 0.5 µs | 10 µs | 2.8 µs | 30 µs | 8.7 µs |
-| `add_and_remove` | 98 µs | 267 µs | 25 µs | 357 µs | 244 µs |
-| `long_ranges` | 6.3 µs | 27 µs | 45 µs | 210 µs | – |
-| `page_through` | 24 µs | 35 µs | 19 µs | 176 µs | 20 µs |
+| `type_and_redraw` | 4.8 µs | 9.8 µs | 11 µs | 59 µs | 8.8 µs |
+| `type_at_start` | 4.0 µs | 9.9 µs | 9.2 µs | 42 µs | 8.2 µs |
+| `type_at_range_end` | 4.8 µs | 9.7 µs | 13 µs | 64 µs | – |
+| `edit_between_adjacent` | 5.2 µs | 12 µs | 16 µs | – | 12 µs |
+| `rename` | 3.2 µs | 6.9 µs | 20 µs | 28 µs | – |
+| `replace_all` | 98 µs | 200 µs | 522 µs | 869 µs | 1,326 µs |
+| `many_cursors` | 97 µs | 150 µs | 358 µs | 795 µs | 173 µs |
+| `refresh` | 0.5 µs | 9.5 µs | 2.7 µs | 30 µs | 8.7 µs |
+| `refresh_unsorted` | 3.0 µs | 15 µs | 1.5 µs | 37 µs | 7.8 µs |
+| `add_and_remove` | 91 µs | 267 µs | 23 µs | 356 µs | 245 µs |
+| `long_ranges` | 6.4 µs | 27 µs | 42 µs | 208 µs | – |
+| `page_through` | 23 µs | 33 µs | 19 µs | 168 µs | 20 µs |
 
 1,000 ranges:
 
 | Task | rangeset | Neovim | Emacs | Atom | fresh |
 |---|---|---|---|---|---|
-| `type_and_redraw` | 43 µs | 15 µs | 15 µs | 122 µs | 11 µs |
-| `type_at_start` | 33 µs | 16 µs | 12 µs | 107 µs | 11 µs |
-| `type_at_range_end` | 43 µs | 15 µs | 16 µs | 129 µs | – |
-| `edit_between_adjacent` | 40 µs | 16 µs | 21 µs | – | 16 µs |
-| `rename` | 29 µs | 13 µs | 25 µs | 59 µs | – |
-| `replace_all` | 824 µs | 338 µs | 728 µs | 1,496 µs | 11,024 µs |
-| `many_cursors` | 575 µs | 224 µs | 441 µs | 1,036 µs | 270 µs |
-| `refresh` | 7.5 µs | 129 µs | 47 µs | 358 µs | 120 µs |
-| `add_and_remove` | 538 µs | 352 µs | 31 µs | 549 µs | 337 µs |
-| `long_ranges` | 59 µs | 202 µs | 286 µs | 2,155 µs | – |
-| `page_through` | 152 µs | 78 µs | 29 µs | 386 µs | 44 µs |
+| `type_and_redraw` | 43 µs | 15 µs | 14 µs | 125 µs | 11 µs |
+| `type_at_start` | 33 µs | 15 µs | 12 µs | 97 µs | 11 µs |
+| `type_at_range_end` | 43 µs | 15 µs | 15 µs | 130 µs | – |
+| `edit_between_adjacent` | 40 µs | 17 µs | 19 µs | – | 16 µs |
+| `rename` | 29 µs | 13 µs | 23 µs | 58 µs | – |
+| `replace_all` | 855 µs | 339 µs | 753 µs | 1,496 µs | 11,012 µs |
+| `many_cursors` | 580 µs | 223 µs | 452 µs | 1,046 µs | 264 µs |
+| `refresh` | 7.0 µs | 122 µs | 48 µs | 360 µs | 120 µs |
+| `refresh_unsorted` | 116 µs | 202 µs | 21 µs | 530 µs | 120 µs |
+| `add_and_remove` | 538 µs | 378 µs | 29 µs | 553 µs | 344 µs |
+| `long_ranges` | 56 µs | 204 µs | 287 µs | 2,174 µs | – |
+| `page_through` | 143 µs | 76 µs | 27 µs | 385 µs | 44 µs |
 
 10,000 ranges:
 
 | Task | rangeset | Neovim | Emacs | Atom | fresh |
 |---|---|---|---|---|---|
-| `type_and_redraw` | 406 µs | 37 µs | 22 µs | 452 µs | 31 µs |
-| `type_at_start` | 354 µs | 36 µs | 19 µs | 374 µs | 33 µs |
-| `type_at_range_end` | 436 µs | 36 µs | 23 µs | 437 µs | – |
-| `edit_between_adjacent` | 377 µs | 38 µs | 30 µs | – | 36 µs |
-| `rename` | 307 µs | 20 µs | 31 µs | 228 µs | – |
-| `replace_all` | 8,782 µs | 469 µs | 1,046 µs | 2,263 µs | 111,630 µs |
-| `many_cursors` | 5,524 µs | 366 µs | 587 µs | 1,580 µs | 463 µs |
-| `refresh` | 116 µs | 1,573 µs | 684 µs | 4,053 µs | 1,485 µs |
-| `add_and_remove` | 6,726 µs | 531 µs | 60 µs | 819 µs | 566 µs |
-| `long_ranges` | 687 µs | 2,433 µs | 2,799 µs | 43,028 µs | – |
-| `page_through` | 1,282 µs | 258 µs | 96 µs | 1,643 µs | 194 µs |
+| `type_and_redraw` | 436 µs | 36 µs | 22 µs | 431 µs | 31 µs |
+| `type_at_start` | 357 µs | 36 µs | 18 µs | 383 µs | 33 µs |
+| `type_at_range_end` | 436 µs | 37 µs | 23 µs | 436 µs | – |
+| `edit_between_adjacent` | 376 µs | 38 µs | 30 µs | – | 37 µs |
+| `rename` | 294 µs | 19 µs | 31 µs | 217 µs | – |
+| `replace_all` | 8,795 µs | 464 µs | 983 µs | 2,256 µs | 113,498 µs |
+| `many_cursors` | 5,532 µs | 368 µs | 556 µs | 1,593 µs | 460 µs |
+| `refresh` | 116 µs | 1,576 µs | 681 µs | 4,105 µs | 1,556 µs |
+| `refresh_unsorted` | 12,420 µs | 3,308 µs | 543 µs | 6,835 µs | 1,767 µs |
+| `add_and_remove` | 6,832 µs | 561 µs | 65 µs | 871 µs | 581 µs |
+| `long_ranges` | 687 µs | 2,431 µs | 2,817 µs | 43,034 µs | – |
+| `page_through` | 1,280 µs | 241 µs | 92 µs | 1,653 µs | 192 µs |
 
 100,000 ranges:
 
 | Task | rangeset | Neovim | Emacs | Atom | fresh |
 |---|---|---|---|---|---|
-| `type_and_redraw` | 4,483 µs | 252 µs | 83 µs | 3,369 µs | 118 µs |
-| `type_at_start` | 3,618 µs | 249 µs | 79 µs | 3,335 µs | 122 µs |
-| `type_at_range_end` | 4,482 µs | 255 µs | 83 µs | 3,336 µs | – |
-| `edit_between_adjacent` | 4,200 µs | 235 µs | 89 µs | – | 129 µs |
-| `rename` | 3,159 µs | 38 µs | 52 µs | 1,751 µs | – |
-| `replace_all` | 92,700 µs | 937 µs | 1,680 µs | 5,569 µs | 1,123,137 µs |
-| `many_cursors` | 57,670 µs | 540 µs | 813 µs | 3,592 µs | 991 µs |
-| `refresh` | 1,672 µs | 19,504 µs | 12,186 µs | 42,521 µs | 26,518 µs |
-| `add_and_remove` | 68,144 µs | 1,432 µs | 128 µs | 2,203 µs | 1,060 µs |
-| `long_ranges` | 6,704 µs | 26,612 µs | 27,739 µs | 1,803,660 µs | – |
-| `page_through` | 13,469 µs | 2,245 µs | 590 µs | 14,830 µs | 1,008 µs |
+| `type_and_redraw` | 4,481 µs | 253 µs | 82 µs | 3,344 µs | 119 µs |
+| `type_at_start` | 3,619 µs | 258 µs | 80 µs | 3,236 µs | 122 µs |
+| `type_at_range_end` | 4,439 µs | 250 µs | 82 µs | 3,331 µs | – |
+| `edit_between_adjacent` | 4,201 µs | 237 µs | 89 µs | – | 130 µs |
+| `rename` | 3,161 µs | 40 µs | 52 µs | 1,739 µs | – |
+| `replace_all` | 92,684 µs | 945 µs | 1,664 µs | 5,433 µs | 1,121,329 µs |
+| `many_cursors` | 57,463 µs | 543 µs | 793 µs | 3,590 µs | 986 µs |
+| `refresh` | 1,671 µs | 19,514 µs | 12,179 µs | 42,596 µs | 26,888 µs |
+| `refresh_unsorted` | 1,376,067 µs | 45,033 µs | 10,004 µs | 103,061 µs | 24,083 µs |
+| `add_and_remove` | 68,327 µs | 1,486 µs | 128 µs | 2,141 µs | 943 µs |
+| `long_ranges` | 6,698 µs | 26,547 µs | 27,638 µs | 1,799,568 µs | – |
+| `page_through` | 13,361 µs | 2,275 µs | 595 µs | 15,397 µs | 993 µs |
 
 The TypeScript projects run in Node.js 26.15.1. Because the language is different,
 compare them with each other, not with the projects in the preceding tables.
@@ -123,65 +128,69 @@ compare them with each other, not with the projects in the preceding tables.
 
 | Task | VS Code | CodeMirror |
 |---|---|---|
-| `type_and_redraw` | 22 µs | 173 µs |
-| `type_at_start` | 17 µs | 225 µs |
-| `type_at_range_end` | 32 µs | 182 µs |
-| `edit_between_adjacent` | 72 µs | 185 µs |
-| `rename` | 34 µs | 173 µs |
-| `replace_all` | 597 µs | 6,121 µs |
-| `many_cursors` | 610 µs | 8,025 µs |
-| `refresh` | 9.9 µs | 3.7 µs |
-| `add_and_remove` | 95 µs | 36 µs |
-| `long_ranges` | 136 µs | 266 µs |
-| `page_through` | 87 µs | 28 µs |
+| `type_and_redraw` | 22 µs | 174 µs |
+| `type_at_start` | 16 µs | 226 µs |
+| `type_at_range_end` | 32 µs | 177 µs |
+| `edit_between_adjacent` | 72 µs | 176 µs |
+| `rename` | 34 µs | 178 µs |
+| `replace_all` | 590 µs | 6,079 µs |
+| `many_cursors` | 623 µs | 7,923 µs |
+| `refresh` | 9.6 µs | 3.8 µs |
+| `refresh_unsorted` | 4.8 µs | 7.5 µs |
+| `add_and_remove` | 102 µs | 36 µs |
+| `long_ranges` | 135 µs | 267 µs |
+| `page_through` | 87 µs | 29 µs |
 
 1,000 ranges:
 
 | Task | VS Code | CodeMirror |
 |---|---|---|
-| `type_and_redraw` | 36 µs | 567 µs |
+| `type_and_redraw` | 36 µs | 564 µs |
 | `type_at_start` | 23 µs | 566 µs |
-| `type_at_range_end` | 40 µs | 566 µs |
-| `edit_between_adjacent` | 102 µs | 521 µs |
-| `rename` | 34 µs | 440 µs |
-| `replace_all` | 918 µs | 15,407 µs |
-| `many_cursors` | 784 µs | 10,677 µs |
+| `type_at_range_end` | 43 µs | 566 µs |
+| `edit_between_adjacent` | 102 µs | 522 µs |
+| `rename` | 34 µs | 439 µs |
+| `replace_all` | 922 µs | 15,352 µs |
+| `many_cursors` | 795 µs | 10,692 µs |
 | `refresh` | 142 µs | 39 µs |
-| `add_and_remove` | 108 µs | 111 µs |
-| `long_ranges` | 1,319 µs | 2,068 µs |
-| `page_through` | 158 µs | 50 µs |
+| `refresh_unsorted` | 66 µs | 121 µs |
+| `add_and_remove` | 107 µs | 111 µs |
+| `long_ranges` | 1,294 µs | 1,598 µs |
+| `page_through` | 158 µs | 51 µs |
 
 10,000 ranges:
 
 | Task | VS Code | CodeMirror |
 |---|---|---|
-| `type_and_redraw` | 60 µs | 641 µs |
-| `type_at_start` | 44 µs | 663 µs |
-| `type_at_range_end` | 66 µs | 683 µs |
-| `edit_between_adjacent` | 125 µs | 605 µs |
-| `rename` | 53 µs | 542 µs |
-| `replace_all` | 1,341 µs | 17,455 µs |
-| `many_cursors` | 1,084 µs | 12,120 µs |
-| `refresh` | 2,023 µs | 542 µs |
-| `add_and_remove` | 158 µs | 554 µs |
-| `long_ranges` | 21,989 µs | 12,178 µs |
-| `page_through` | 382 µs | 176 µs |
+| `type_and_redraw` | 59 µs | 648 µs |
+| `type_at_start` | 44 µs | 674 µs |
+| `type_at_range_end` | 65 µs | 644 µs |
+| `edit_between_adjacent` | 120 µs | 598 µs |
+| `rename` | 52 µs | 532 µs |
+| `replace_all` | 1,327 µs | 17,533 µs |
+| `many_cursors` | 1,078 µs | 12,048 µs |
+| `refresh` | 2,038 µs | 518 µs |
+| `refresh_unsorted` | 1,422 µs | 2,109 µs |
+| `add_and_remove` | 147 µs | 553 µs |
+| `long_ranges` | 23,147 µs | 12,020 µs |
+| `page_through` | 383 µs | 178 µs |
 
 100,000 ranges:
 
 | Task | VS Code | CodeMirror |
 |---|---|---|
-| `type_and_redraw` | 230 µs | 1,518 µs |
-| `type_at_start` | 226 µs | 1,633 µs |
-| `type_at_range_end` | 241 µs | 1,530 µs |
-| `edit_between_adjacent` | 317 µs | 1,468 µs |
-| `rename` | 146 µs | 1,413 µs |
-| `replace_all` | 2,142 µs | 42,369 µs |
-| `many_cursors` | 1,531 µs | 30,849 µs |
-| `refresh` | 28,156 µs | 6,797 µs |
-| `add_and_remove` | 662 µs | 4,576 µs |
-| `long_ranges` | 269,553 µs | – |
-| `page_through` | 2,365 µs | 1,848 µs |
+| `type_and_redraw` | 230 µs | 1,507 µs |
+| `type_at_start` | 228 µs | 1,636 µs |
+| `type_at_range_end` | 242 µs | 1,511 µs |
+| `edit_between_adjacent` | 318 µs | 1,464 µs |
+| `rename` | 139 µs | 1,416 µs |
+| `replace_all` | 2,147 µs | 40,953 µs |
+| `many_cursors` | 1,531 µs | 29,719 µs |
+| `refresh` | 28,492 µs | 6,610 µs |
+| `refresh_unsorted` | 25,397 µs | 29,480 µs |
+| `add_and_remove` | 638 µs | 4,515 µs |
+| `long_ranges` | 272,416 µs | – |
+| `page_through` | 2,330 µs | 1,847 µs |
 
 Bytes of memory for each range:
 
@@ -195,7 +204,7 @@ Bytes of memory for each range:
 | Ranges | VS Code | CodeMirror |
 |---|---|---|
 | 100 | 610 | 296 |
-| 1,000 | 411 | 196 |
+| 1,000 | 412 | 196 |
 | 10,000 | 238 | 110 |
 | 100,000 | 219 | 100 |
 
@@ -211,6 +220,12 @@ To read these numbers correctly, note the following:
     with 100,000 ranges, 10,000 layers overflow the stack.
 - Every time is for the whole task, not for one edit. A screen that refreshes 120
   times a second has 8,300 µs for each frame.
+- All the text is on one line. Neovim and Atom store lines and columns, and Neovim
+  can stop early when an edit doesn't add or remove a line, because later lines don't
+  change. Here it never can. In a rough trial with short lines, Neovim took 20% to 40%
+  less time for the tasks that edit text.
+- The Emacs adapter allocates all its nodes in advance, so its times leave out the
+  memory allocation that Emacs does for each overlay.
 - Emacs's tree and fresh have no single operation for a replacement, so they do a
   deletion and then an insertion.
 - The other projects do more than rangeset. Neovim counts the kinds of marks in

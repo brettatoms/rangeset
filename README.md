@@ -78,6 +78,9 @@ replacement as one edit.
 - An anchor, such as a bookmark or a cursor, is a range with the same start and end.
   To keep it before text that's typed there, pass no flags. To keep it after that
   text, pass both.
+- Add ranges in order of their start when you can. Adding one before others is slower.
+- Every position has to fit in a `size_t`, before and after each edit. Don't use
+  `SIZE_MAX` to mean the end of the text.
 - Use one set for each kind of range, and report each edit to every set. Clearing one
   kind is then a single call.
 - Ranges with the same start come back in no particular order. If the order matters
@@ -92,25 +95,26 @@ replacement as one edit.
 ## Performance
 
 rangeset keeps ranges in sorted arrays. Every edit, query, and lookup by ID looks at
-the ranges one by one. That's simple and compact, and it's fast enough for thousands
-of ranges, but a tree is faster when there are more.
+the ranges one by one. That's simple and compact, and with 100 ranges it's faster than
+the trees in most tasks. With 1,000 or more, the trees are faster in most tasks.
 
 The following table compares it with the structures in other editors, with 10,000
 ranges. Lower is better:
 
 | Task | rangeset | Neovim | Emacs | Atom | fresh |
 |---|---|---|---|---|---|
-| `type_and_redraw` | 406 µs | 37 µs | 22 µs | 452 µs | 31 µs |
-| `type_at_start` | 354 µs | 36 µs | 19 µs | 374 µs | 33 µs |
-| `type_at_range_end` | 436 µs | 36 µs | 23 µs | 437 µs | – |
-| `edit_between_adjacent` | 377 µs | 38 µs | 30 µs | – | 36 µs |
-| `rename` | 307 µs | 20 µs | 31 µs | 228 µs | – |
-| `replace_all` | 8,782 µs | 469 µs | 1,046 µs | 2,263 µs | 111,630 µs |
-| `many_cursors` | 5,524 µs | 366 µs | 587 µs | 1,580 µs | 463 µs |
-| `refresh` | 116 µs | 1,573 µs | 684 µs | 4,053 µs | 1,485 µs |
-| `add_and_remove` | 6,726 µs | 531 µs | 60 µs | 819 µs | 566 µs |
-| `long_ranges` | 687 µs | 2,433 µs | 2,799 µs | 43,028 µs | – |
-| `page_through` | 1,282 µs | 258 µs | 96 µs | 1,643 µs | 194 µs |
+| `type_and_redraw` | 436 µs | 36 µs | 22 µs | 431 µs | 31 µs |
+| `type_at_start` | 357 µs | 36 µs | 18 µs | 383 µs | 33 µs |
+| `type_at_range_end` | 436 µs | 37 µs | 23 µs | 436 µs | – |
+| `edit_between_adjacent` | 376 µs | 38 µs | 30 µs | – | 37 µs |
+| `rename` | 294 µs | 19 µs | 31 µs | 217 µs | – |
+| `replace_all` | 8,795 µs | 464 µs | 983 µs | 2,256 µs | 113,498 µs |
+| `many_cursors` | 5,532 µs | 368 µs | 556 µs | 1,593 µs | 460 µs |
+| `refresh` | 116 µs | 1,576 µs | 681 µs | 4,105 µs | 1,556 µs |
+| `refresh_unsorted` | 12,420 µs | 3,308 µs | 543 µs | 6,835 µs | 1,767 µs |
+| `add_and_remove` | 6,832 µs | 561 µs | 65 µs | 871 µs | 581 µs |
+| `long_ranges` | 687 µs | 2,431 µs | 2,817 µs | 43,034 µs | – |
+| `page_through` | 1,280 µs | 241 µs | 92 µs | 1,653 µs | 192 µs |
 
 - **Typing** takes about 4 µs for each character, including finding the ranges on the
   screen. The trees in Neovim and Emacs take less than 0.4 µs. A person can't notice
@@ -119,18 +123,20 @@ ranges. Lower is better:
 - **Many edits at the same time** are the weak spot. 3,240 replacements take about
   8,800 µs, which is longer than one frame.
 - **Replacing every range**, as when new diagnostics arrive, is 6 to 35 times faster
-  than in the trees. Long ranges that overlap are also faster.
+  than in the trees if you add the ranges in order. In random order, it's 2 to 23 times
+  slower than in the trees, so sort a long list by start before you add it.
+- **Long ranges** that overlap are at least 3 times faster than in the trees.
 - **Memory** is about 60 bytes for each range, compared with 80 in Emacs and 280 in
   Neovim.
 
-With 1,000 ranges, everything except memory is about 10 times faster.
+With 1,000 ranges, rangeset is 8 times faster or more in every task.
 [bench/compare](bench/compare/README.md) has all the results, explains the dashes, and
 shows how to repeat the benchmark.
 
 To choose a structure, consider the following:
 
 - **rangeset** suits editors with up to about 10,000 ranges of each kind, and ones that
-  replace all of them often.
+  often replace all of them with a sorted list.
 - **A tree** suits editors that keep 100,000 ranges or more, or that make thousands of
   edits in one command.
 
