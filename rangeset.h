@@ -1,0 +1,90 @@
+/* rangeset.h - keeps ranges of text in the right place while the text changes.
+ *
+ * A set holds ranges, each with a start and an end. When you edit the text,
+ * report the edit with rangeset_edit, and every range moves to match. An anchor
+ * is an empty range: its start and end are the same.
+ *
+ * Positions are numbers from 0. They can count bytes, characters, or anything
+ * else, as long as you always count the same thing. The set never sees the text,
+ * so it accepts any position.
+ *
+ * Use one set for each kind of range, such as search matches or diagnostics.
+ * Then rangeset_clear removes one kind and leaves the others.
+ *
+ * Every function accepts any integer argument. The rangeset pointer itself must
+ * be valid, except in rangeset_free, which accepts NULL.
+ *
+ * Threads: functions that take a const rangeset only read, so any number of
+ * threads can call them at the same time. A change needs exclusive access.
+ */
+#ifndef RANGESET_H
+#define RANGESET_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct rangeset rangeset;
+
+/* 0 is never a valid ID. A set doesn't reuse IDs, even after rangeset_clear.
+ * Each set has its own IDs, so don't use an ID from one set with another. */
+typedef uint64_t rangeset_id;
+
+/* What an endpoint does when text is inserted exactly at its position. By
+ * default it stays, so the new text goes after it. With a flag, it moves to the
+ * end of the new text. */
+enum { RANGESET_START_MOVES = 1, RANGESET_END_MOVES = 2 };
+
+typedef struct rangeset_range {
+    size_t start, end; /* start <= end */
+    uint64_t data;     /* Yours. The set never uses it. */
+    rangeset_id id;
+    unsigned flags;
+} rangeset_range;
+
+/* Memory functions. alloc returns memory aligned for any object type, or NULL
+ * on failure. free receives the size that was passed to alloc. */
+typedef struct rangeset_allocator {
+    void *(*alloc)(void *ctx, size_t size);
+    void (*free)(void *ctx, void *ptr, size_t size);
+    void *ctx;
+} rangeset_allocator;
+
+/* Create an empty set. Pass NULL to use malloc and free. The allocator struct is
+ * copied. Returns NULL if the allocation fails. */
+rangeset *rangeset_new(const rangeset_allocator *allocator);
+void rangeset_free(rangeset *rs);
+
+/* Remove every range. The set keeps its memory, to use again. */
+void rangeset_clear(rangeset *rs);
+
+/* The number of ranges in the set. */
+size_t rangeset_count(const rangeset *rs);
+
+/* Add a range. Returns 0 and changes nothing if end < start, a flag is unknown,
+ * or memory runs out. */
+rangeset_id rangeset_add(rangeset *rs, size_t start, size_t end, unsigned flags,
+                         uint64_t data);
+
+/* Copy a range to *out. Returns false and leaves *out alone if the set has no
+ * range with this ID. */
+bool rangeset_get(const rangeset *rs, rangeset_id id, rangeset_range *out);
+
+/* Find the ranges that touch the window from start to end, which are those with
+ * range.start <= end && range.end >= start. Copy up to max of them to out,
+ * ordered by their start. Ranges with the same start are in no particular order.
+ *
+ * Returns the number of ranges that touch the window, which can be more than
+ * max. Returns 0 if end < start. If max is 0, out can be NULL. */
+size_t rangeset_query(const rangeset *rs, size_t start, size_t end,
+                      rangeset_range *out, size_t max);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
