@@ -70,6 +70,12 @@ size_t rangeset_count(const rangeset *rs);
 rangeset_id rangeset_add(rangeset *rs, size_t start, size_t end, unsigned flags,
                          uint64_t data);
 
+/* Remove a range, or give it a new start and end. These return false and change
+ * nothing if the set has no range with this ID. rangeset_move also returns false
+ * if end < start. Neither one allocates memory. */
+bool rangeset_remove(rangeset *rs, rangeset_id id);
+bool rangeset_move(rangeset *rs, rangeset_id id, size_t start, size_t end);
+
 /* Copy a range to *out. Returns false and leaves *out alone if the set has no
  * range with this ID. */
 bool rangeset_get(const rangeset *rs, rangeset_id id, rangeset_range *out);

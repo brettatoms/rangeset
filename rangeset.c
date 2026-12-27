@@ -156,6 +156,31 @@ rangeset_id rangeset_add(rangeset *rs, size_t start, size_t end, unsigned flags,
     return id;
 }
 
+bool rangeset_remove(rangeset *rs, rangeset_id id) {
+    size_t i = find(rs, id);
+    if (i == rs->count) return false;
+    rs->count--;
+    move_entries(rs, i, i + 1, rs->count - i);
+    return true;
+}
+
+bool rangeset_move(rangeset *rs, rangeset_id id, size_t start, size_t end) {
+    size_t i = find(rs, id);
+    if (i == rs->count || end < start) return false;
+    rangeset_range r = entry_at(rs, i);
+    size_t to = first_after(rs, start);
+    if (to > i) {
+        to--; /* The entries before it move back by 1. */
+        move_entries(rs, i, i + 1, to - i);
+    } else {
+        move_entries(rs, to + 1, to, i - to);
+    }
+    r.start = start;
+    r.end = end;
+    set_entry(rs, to, r);
+    return true;
+}
+
 bool rangeset_get(const rangeset *rs, rangeset_id id, rangeset_range *out) {
     size_t i = find(rs, id);
     if (i == rs->count) return false;

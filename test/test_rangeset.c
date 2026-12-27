@@ -73,6 +73,40 @@ static void clearing_removes_every_range(void) {
     rangeset_free(rs);
 }
 
+static void removed_ids_stay_invalid(void) {
+    rangeset *rs = new_set();
+    rangeset_id a = rangeset_add(rs, 1, 2, 0, 0);
+    rangeset_id b = rangeset_add(rs, 3, 4, 0, 0);
+    CHECK(rangeset_remove(rs, a) && !rangeset_remove(rs, a));
+    CHECK(rangeset_count(rs) == 1 && is(rs, b, 3, 4));
+    rangeset_clear(rs);
+    rangeset_id c = rangeset_add(rs, 5, 6, 0, 0);
+    rangeset_range r;
+    CHECK(c != a && c != b);
+    CHECK(!rangeset_get(rs, b, &r) && !rangeset_remove(rs, b));
+    CHECK(!rangeset_move(rs, b, 0, 0) && is(rs, c, 5, 6));
+    rangeset_free(rs);
+}
+
+static void moving_keeps_everything_else(void) {
+    rangeset *rs = new_set();
+    rangeset_id a = rangeset_add(rs, 10, 11, RANGESET_START_MOVES, 7);
+    rangeset_id b = rangeset_add(rs, 20, 21, 0, 8);
+    rangeset_id c = rangeset_add(rs, 30, 31, 0, 9);
+    rangeset_range out[3];
+    CHECK(rangeset_move(rs, a, 25, 26)); /* Later. */
+    CHECK(rangeset_query(rs, 0, 99, out, 3) == 3);
+    CHECK(out[0].id == b && out[1].id == a && out[2].id == c);
+    CHECK(out[1].start == 25 && out[1].end == 26);
+    CHECK(out[1].data == 7 && out[1].flags == RANGESET_START_MOVES);
+    CHECK(rangeset_move(rs, c, 0, 50)); /* Earlier. */
+    CHECK(rangeset_query(rs, 0, 99, out, 3) == 3);
+    CHECK(out[0].id == c && out[1].id == b && out[2].id == a);
+    CHECK(is(rs, c, 0, 50) && out[0].data == 9);
+    CHECK(!rangeset_move(rs, a, 5, 4) && is(rs, a, 25, 26));
+    rangeset_free(rs);
+}
+
 #define MANY 100
 
 /* Fail each allocation in turn while a set grows. */
@@ -119,6 +153,8 @@ int main(void) {
     RUN(invalid_ranges_are_refused);
     RUN(queries_find_what_touches_the_window);
     RUN(clearing_removes_every_range);
+    RUN(removed_ids_stay_invalid);
+    RUN(moving_keeps_everything_else);
     RUN(failed_allocations_change_nothing);
     if (failures > 0) printf("%d checks failed\n", failures);
     return failures > 0;
