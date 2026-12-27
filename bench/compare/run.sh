@@ -16,6 +16,7 @@ neovim_commit=16d7f0183c8213197910de9c444f7e918d30cf30 # 0.13.0
 superstring_commit=6732087fac04cd68d14e93d4f83f246879200ab5
 emacs=https://raw.githubusercontent.com/emacs-mirror/emacs/emacs-31.1
 fresh=https://static.crates.io/crates/fresh-editor/fresh-editor-0.4.0.crate
+vscode=https://raw.githubusercontent.com/microsoft/vscode/1.151.1
 mkdir -p "$build"
 
 # Fetch 1 commit of a repository into a directory. More arguments are the only
@@ -52,6 +53,31 @@ if [ ! -f "$build/fresh/marker_tree.rs" ]; then
         fresh-editor-0.4.0/src/model/marker_tree.rs
 fi
 
+# VS Code's tree needs three imports. Only the enum has values that it uses.
+if [ ! -d "$build/vscode" ]; then
+    rm -rf "$build/vscode.tmp"
+    mkdir -p "$build/vscode.tmp/core" "$build/vscode.tmp/model"
+    curl -fsSL -o "$build/vscode.tmp/model/intervalTree.ts" \
+        "$vscode/src/vs/editor/common/model/intervalTree.ts"
+    echo 'export class Range {}' > "$build/vscode.tmp/core/range.ts"
+    echo 'export type ModelDecorationOptions = any;' \
+        > "$build/vscode.tmp/model/textModel.ts"
+    echo 'export const enum TrackedRangeStickiness {
+        AlwaysGrowsWhenTypingAtEdges = 0,
+        NeverGrowsWhenTypingAtEdges = 1,
+        GrowsOnlyWhenTypingBefore = 2,
+        GrowsOnlyWhenTypingAfter = 3,
+    }' > "$build/vscode.tmp/model.ts"
+    mv "$build/vscode.tmp" "$build/vscode"
+fi
+
+if ! cmp -s "$here/package-lock.json" "$build/npm/package-lock.json"; then
+    rm -rf "$build/npm"
+    mkdir "$build/npm"
+    cp "$here/package.json" "$here/package-lock.json" "$build/npm"
+    (cd "$build/npm" && npm ci --silent --no-audit --no-fund)
+fi
+
 "$cc" -std=c11 -O2 -Wall -Wextra -c "$here/replay.c" -o "$build/replay.o"
 
 "$cc" -std=c11 -O2 -Wall -Wextra "$adapters/reference.c" "$build/replay.o" \
@@ -75,6 +101,11 @@ core=$build/superstring/src/core
 rustc --edition 2021 -C opt-level=3 -C panic=abort --crate-type staticlib \
     "$adapters/fresh.rs" -o "$build/libfresh.a"
 "$cc" "$build/replay.o" "$build/libfresh.a" -lm -o "$build/replay-fresh"
+
+NODE_PATH="$build/npm/node_modules" "$build/npm/node_modules/.bin/esbuild" \
+    "$here/replay.mjs" --bundle --platform=node --format=esm --log-level=warning \
+    --alias:vscode-interval-tree="$build/vscode/model/intervalTree.ts" \
+    --outfile="$build/replay.mjs"
 
 python3 -B "$here/tasks.py" "$build/traces"
 exec python3 -B "$here/report.py" "$build" "$@"

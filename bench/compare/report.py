@@ -10,7 +10,7 @@ import sys
 import tasks
 
 NATIVE = ["rangeset", "neovim", "emacs", "atom", "fresh"]
-SCRIPTS = []
+SCRIPTS = ["vscode", "codemirror"]
 
 # These can't follow the edit rule that the task needs. See README.md.
 UNSUPPORTED = {
@@ -18,6 +18,8 @@ UNSUPPORTED = {
     ("fresh", "type_at_range_end"),
     ("fresh", "rename"),
 }
+# Ranges that overlap are nested, and 10,000 levels overflow its stack.
+TOO_DEEP = {("codemirror", "long_ranges", 100_000)}
 # These return the wrong ranges, so their times mean nothing. See README.md.
 KNOWN_WRONG = {("fresh", "long_ranges")}
 
@@ -28,13 +30,16 @@ mode = sys.argv[2] if len(sys.argv) > 2 else ""
 def replay(name, action, task, n):
     command = [f"{build}/replay-{name}"]
     if name in SCRIPTS:
-        here = os.path.dirname(os.path.abspath(__file__))
-        command = ["node", "--expose-gc", f"{here}/replay.mjs", build, name]
+        command = ["node", "--expose-gc", f"{build}/replay.mjs", name]
     command += [action, f"{build}/traces/{task}-{n}.trace"]
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
         sys.exit(f"{' '.join(command)} failed:\n{result.stderr}")
     return result.stdout
+
+
+def can_run(name, task, n):
+    return (name, task) not in UNSUPPORTED and (name, task, n) not in TOO_DEEP
 
 
 def first_difference(expected, actual):
@@ -54,7 +59,7 @@ def test():
         for task in tasks.TASKS
         for n in tasks.COUNTS
         for name in NATIVE + SCRIPTS
-        if (name, task.__name__) not in UNSUPPORTED
+        if can_run(name, task.__name__, n)
     ]
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         differences = list(
@@ -92,7 +97,7 @@ def table(names, rows, first):
 
 
 def microseconds(name, task, n):
-    if (name, task) in UNSUPPORTED | KNOWN_WRONG:
+    if (name, task) in KNOWN_WRONG or not can_run(name, task, n):
         return "–"
     us = float(replay(name, "time", task, n)) / 1000
     return f"{us:,.0f} µs" if us >= 10 else f"{us:.1f} µs"
