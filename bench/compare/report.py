@@ -9,13 +9,17 @@ import sys
 
 import tasks
 
-NATIVE = ["rangeset"]
+NATIVE = ["rangeset", "neovim", "emacs", "atom", "fresh"]
 SCRIPTS = []
 
 # These can't follow the edit rule that the task needs. See README.md.
-UNSUPPORTED = set()
+UNSUPPORTED = {
+    ("atom", "edit_between_adjacent"),
+    ("fresh", "type_at_range_end"),
+    ("fresh", "rename"),
+}
 # These return the wrong ranges, so their times mean nothing. See README.md.
-KNOWN_WRONG = set()
+KNOWN_WRONG = {("fresh", "long_ranges")}
 
 build = sys.argv[1]
 mode = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -48,7 +52,7 @@ def test():
     jobs = [
         (name, task.__name__, n)
         for task in tasks.TASKS
-        for n in tasks.COUNTS[:2]
+        for n in tasks.COUNTS
         for name in NATIVE + SCRIPTS
         if (name, task.__name__) not in UNSUPPORTED
     ]
