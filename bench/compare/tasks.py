@@ -132,6 +132,17 @@ def refresh(t, n):
     t.add_ranges(n)
 
 
+def refresh_unsorted(t, n):
+    t.add_ranges(n)
+    t.start()
+    t.clear()
+    order = list(range(n))
+    random.Random(1).shuffle(order)
+    for i in order:
+        start = i * (TEXT // n) + 2
+        t.add(i, start, start + 8)
+
+
 def add_and_remove(t, n):
     t.add_ranges(n)
     t.start()
@@ -169,6 +180,7 @@ TASKS = [
     replace_all,
     many_cursors,
     refresh,
+    refresh_unsorted,
     add_and_remove,
     long_ranges,
     page_through,
