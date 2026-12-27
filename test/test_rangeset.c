@@ -1,7 +1,12 @@
-/* Unit tests. Each test runs in turn and reports every failed check. */
-#include "heap.h"
+/* Unit tests. Each test runs in turn and reports every failed check.
+ *
+ * Usage: test [RUNS]. RUNS sets the length of the random test, for slow tools
+ * such as Valgrind.
+ */
+#include "model.h"
 
 static int failures;
+static long random_runs = 300;
 
 #define CHECK(cond)                                                       \
     do {                                                                  \
@@ -201,6 +206,20 @@ static void failed_allocations_change_nothing(void) {
     }
 }
 
+static void random_operations_match_the_model(void) {
+    uint64_t x = 0x9E3779B97F4A7C15u;
+    static uint8_t data[4096];
+    for (long run = 0; run < random_runs; run++) {
+        for (size_t i = 0; i < sizeof data; i++) {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            data[i] = (uint8_t)(x >> 32);
+        }
+        model_run(data, sizeof data);
+    }
+}
+
 #define RUN(test)                                    \
     do {                                             \
         int before = failures;                       \
@@ -209,7 +228,8 @@ static void failed_allocations_change_nothing(void) {
         fflush(stdout);                              \
     } while (0)
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc > 1) random_runs = strtol(argv[1], NULL, 10);
     RUN(ranges_are_stored);
     RUN(invalid_ranges_are_refused);
     RUN(queries_find_what_touches_the_window);
@@ -219,6 +239,7 @@ int main(void) {
     RUN(every_edit_rule_holds);
     RUN(ties_stay_in_order);
     RUN(failed_allocations_change_nothing);
+    RUN(random_operations_match_the_model);
     if (failures > 0) printf("%d checks failed\n", failures);
     return failures > 0;
 }
