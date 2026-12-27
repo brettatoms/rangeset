@@ -76,6 +76,27 @@ rangeset_id rangeset_add(rangeset *rs, size_t start, size_t end, unsigned flags,
 bool rangeset_remove(rangeset *rs, rangeset_id id);
 bool rangeset_move(rangeset *rs, rangeset_id id, size_t start, size_t end);
 
+/* Report an edit: the old_n units of text from start were replaced with new_n
+ * units. For an insertion, old_n is 0. For a deletion, new_n is 0.
+ *
+ * Each endpoint follows the first rule that matches its position:
+ *   At start, when old_n is 0: stays, or moves to start + new_n if its flag is
+ *     set.
+ *   At or before start: stays.
+ *   At or after start + old_n: shifts by new_n - old_n.
+ *   Inside the replaced text: moves to start, or to start + new_n if its flag is
+ *     set.
+ * If a range's end would then be before its start, the range becomes empty at its
+ * new start.
+ *
+ * A range that exactly covers the replaced text covers the new text afterward.
+ * That isn't always true if you report a deletion and then an insertion, so
+ * report a replacement as one edit.
+ *
+ * This never fails or allocates memory. The new positions have to fit in a
+ * size_t. */
+void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n);
+
 /* Copy a range to *out. Returns false and leaves *out alone if the set has no
  * range with this ID. */
 bool rangeset_get(const rangeset *rs, rangeset_id id, rangeset_range *out);

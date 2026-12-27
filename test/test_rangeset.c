@@ -107,6 +107,67 @@ static void moving_keeps_everything_else(void) {
     rangeset_free(rs);
 }
 
+#define S RANGESET_START_MOVES
+#define E RANGESET_END_MOVES
+static const struct {
+    size_t start, end;
+    unsigned flags;
+    size_t pos, old_n, new_n;
+    size_t want_start, want_end;
+} rules[] = {
+    /* Insert 3 units at 5. */
+    {5, 5, 0, 5, 0, 3, 5, 5},         {5, 5, S | E, 5, 0, 3, 8, 8},
+    {5, 5, E, 5, 0, 3, 5, 8},         {5, 5, S, 5, 0, 3, 8, 8},
+    {5, 9, 0, 5, 0, 3, 5, 12},        {5, 9, S, 5, 0, 3, 8, 12},
+    {2, 5, 0, 5, 0, 3, 2, 5},         {2, 5, E, 5, 0, 3, 2, 8},
+    {2, 4, S | E, 5, 0, 3, 2, 4},     {6, 9, 0, 5, 0, 3, 9, 12},
+    /* Replace 10 to 16 with 4 units. */
+    {10, 16, 0, 10, 6, 4, 10, 14},    {10, 16, S, 10, 6, 4, 10, 14},
+    {10, 16, E, 10, 6, 4, 10, 14},    {10, 16, S | E, 10, 6, 4, 10, 14},
+    {10, 10, S | E, 10, 6, 4, 10, 10}, {16, 16, 0, 10, 6, 4, 14, 14},
+    {12, 13, 0, 10, 6, 4, 10, 10},    {12, 13, S | E, 10, 6, 4, 14, 14},
+    {12, 13, S, 10, 6, 4, 14, 14},    {12, 13, E, 10, 6, 4, 10, 14},
+    {12, 20, 0, 10, 6, 4, 10, 18},    {12, 20, S, 10, 6, 4, 14, 18},
+    {4, 12, 0, 10, 6, 4, 4, 10},      {4, 12, E, 10, 6, 4, 4, 14},
+    /* Delete 10 to 16. */
+    {12, 20, S | E, 10, 6, 0, 10, 14}, {17, 18, 0, 10, 6, 0, 11, 12},
+    /* Change nothing. */
+    {5, 5, S | E, 5, 0, 0, 5, 5},
+    /* Delete to the end, however far that is. */
+    {20, 30, 0, 10, SIZE_MAX - 10, 0, 10, 10},
+    {20, 30, 0, 10, SIZE_MAX, 0, 10, 10},
+};
+
+static void every_edit_rule_holds(void) {
+    for (size_t i = 0; i < sizeof rules / sizeof rules[0]; i++) {
+        rangeset *rs = new_set();
+        rangeset_id id =
+            rangeset_add(rs, rules[i].start, rules[i].end, rules[i].flags, 0);
+        rangeset_edit(rs, rules[i].pos, rules[i].old_n, rules[i].new_n);
+        if (!is(rs, id, rules[i].want_start, rules[i].want_end))
+            printf("  in rules[%zu]:\n", i);
+        CHECK(is(rs, id, rules[i].want_start, rules[i].want_end));
+        rangeset_free(rs);
+    }
+}
+
+/* A range that moves can pass one that stays. The set has to notice. */
+static void ties_stay_in_order(void) {
+    for (int stay_first = 0; stay_first < 2; stay_first++) {
+        rangeset *rs = new_set();
+        rangeset_id stay = 0, move = 0;
+        if (stay_first) stay = rangeset_add(rs, 5, 5, 0, 0);
+        move = rangeset_add(rs, 5, 5, S | E, 0);
+        if (!stay_first) stay = rangeset_add(rs, 5, 5, 0, 0);
+        rangeset_edit(rs, 5, 0, 3);
+        rangeset_edit(rs, 6, 0, 2);
+        CHECK(is(rs, stay, 5, 5) && is(rs, move, 10, 10));
+        rangeset_range out[2];
+        CHECK(rangeset_query(rs, 0, 99, out, 2) == 2 && out[0].id == stay);
+        rangeset_free(rs);
+    }
+}
+
 #define MANY 100
 
 /* Fail each allocation in turn while a set grows. */
@@ -155,6 +216,8 @@ int main(void) {
     RUN(clearing_removes_every_range);
     RUN(removed_ids_stay_invalid);
     RUN(moving_keeps_everything_else);
+    RUN(every_edit_rule_holds);
+    RUN(ties_stay_in_order);
     RUN(failed_allocations_change_nothing);
     if (failures > 0) printf("%d checks failed\n", failures);
     return failures > 0;

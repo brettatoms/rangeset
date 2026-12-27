@@ -181,6 +181,62 @@ bool rangeset_move(rangeset *rs, rangeset_id id, size_t start, size_t end) {
     return true;
 }
 
+/* An edit, in the form that the loops need. Positions before inside stay, and
+ * positions from after on shift. The ones between them depend on their flag. */
+typedef struct {
+    size_t start, new_end;
+    size_t inside, after;
+    size_t shift; /* Wraps around when the text gets shorter. */
+} edit;
+
+static size_t new_position(edit e, size_t pos, bool moves) {
+    size_t between = moves ? e.new_end : e.start;
+    size_t shifted = pos + e.shift;
+    size_t later = pos < e.after ? between : shifted;
+    return pos < e.inside ? pos : later;
+}
+
+/* Reorder the entries from lo to hi - 1, so that the ones whose start stays come
+ * before the ones whose start moves. Returns the index of the first that moves. */
+static size_t partition(rangeset *rs, size_t lo, size_t hi) {
+    for (;;) {
+        while (lo < hi && !(rs->flags[lo] & RANGESET_START_MOVES)) lo++;
+        while (lo < hi && (rs->flags[hi - 1] & RANGESET_START_MOVES)) hi--;
+        if (lo == hi) return lo;
+        rangeset_range r = entry_at(rs, lo);
+        set_entry(rs, lo, entry_at(rs, hi - 1));
+        set_entry(rs, hi - 1, r);
+    }
+}
+
+void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n) {
+    /* No position is after SIZE_MAX, so nothing can change. */
+    if (start == SIZE_MAX) return;
+    size_t old_end = old_n > SIZE_MAX - start ? SIZE_MAX : start + old_n;
+    edit e = {.start = start, .new_end = start + new_n};
+    e.inside = old_n == 0 ? start : start + 1;
+    e.after = old_n == 0 ? start + 1 : old_end;
+    e.shift = e.new_end - old_end;
+
+    size_t *starts = rs->starts, *ends = rs->ends;
+    const uint8_t *flags = rs->flags;
+    size_t count = rs->count;
+    size_t lo = first_at(rs, e.inside), hi = first_at(rs, e.after);
+
+    for (size_t i = 0; i < lo; i++)
+        ends[i] = new_position(e, ends[i], flags[i] & RANGESET_END_MOVES);
+
+    size_t moving = partition(rs, lo, hi);
+    for (size_t i = lo; i < hi; i++) {
+        size_t end = new_position(e, ends[i], flags[i] & RANGESET_END_MOVES);
+        starts[i] = i < moving ? e.start : e.new_end;
+        ends[i] = end < starts[i] ? starts[i] : end;
+    }
+
+    for (size_t i = hi; i < count; i++) starts[i] += e.shift;
+    for (size_t i = hi; i < count; i++) ends[i] += e.shift;
+}
+
 bool rangeset_get(const rangeset *rs, rangeset_id id, rangeset_range *out) {
     size_t i = find(rs, id);
     if (i == rs->count) return false;
