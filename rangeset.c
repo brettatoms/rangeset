@@ -181,19 +181,19 @@ bool rangeset_move(rangeset *rs, rangeset_id id, size_t start, size_t end) {
     return true;
 }
 
-/* An edit, in the form that the loops need. Positions before inside stay, and
- * positions from after on shift. The ones between them depend on their flag. */
+/* An edit, in the form that the loops need. Positions before first stay, and
+ * positions after last shift. The ones from first to last depend on their flag. */
 typedef struct {
     size_t start, new_end;
-    size_t inside, after;
+    size_t first, last;
     size_t shift; /* Wraps around when the text gets shorter. */
 } edit;
 
 static size_t new_position(edit e, size_t pos, bool moves) {
     size_t between = moves ? e.new_end : e.start;
     size_t shifted = pos + e.shift;
-    size_t later = pos < e.after ? between : shifted;
-    return pos < e.inside ? pos : later;
+    size_t later = pos <= e.last ? between : shifted;
+    return pos < e.first ? pos : later;
 }
 
 /* Reorder the entries from lo to hi - 1, so that the ones whose start stays come
@@ -212,16 +212,19 @@ static size_t partition(rangeset *rs, size_t lo, size_t hi) {
 void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n) {
     /* No position is after SIZE_MAX, so nothing can change. */
     if (start == SIZE_MAX) return;
-    size_t old_end = old_n > SIZE_MAX - start ? SIZE_MAX : start + old_n;
-    edit e = {.start = start, .new_end = start + new_n};
-    e.inside = old_n == 0 ? start : start + 1;
-    e.after = old_n == 0 ? start + 1 : old_end;
-    e.shift = e.new_end - old_end;
+    edit e = {.start = start, .new_end = start + new_n, .shift = new_n - old_n};
+    if (old_n == 0) {
+        e.first = e.last = start;
+    } else {
+        /* If old_n is 1, last is before first, and no position is inside. */
+        e.first = start + 1;
+        e.last = old_n - 1 > SIZE_MAX - start ? SIZE_MAX : start + (old_n - 1);
+    }
 
     size_t *starts = rs->starts, *ends = rs->ends;
     const uint8_t *flags = rs->flags;
     size_t count = rs->count;
-    size_t lo = first_at(rs, e.inside), hi = first_at(rs, e.after);
+    size_t lo = first_at(rs, e.first), hi = first_after(rs, e.last);
 
     for (size_t i = 0; i < lo; i++)
         ends[i] = new_position(e, ends[i], flags[i] & RANGESET_END_MOVES);

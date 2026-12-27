@@ -141,6 +141,11 @@ static const struct {
     /* Delete to the end, however far that is. */
     {20, 30, 0, 10, SIZE_MAX - 10, 0, 10, 10},
     {20, 30, 0, 10, SIZE_MAX, 0, 10, 10},
+    {20, SIZE_MAX, 0, 10, SIZE_MAX, 5, 10, 10},
+    {SIZE_MAX, SIZE_MAX, S | E, 10, SIZE_MAX, 5, 15, 15},
+    {20, SIZE_MAX, 0, 10, SIZE_MAX - 9, 5, 10, 10},
+    /* Here, SIZE_MAX is just after the replaced text. */
+    {20, SIZE_MAX, 0, 10, SIZE_MAX - 10, 5, 10, 15},
 };
 
 static void every_edit_rule_holds(void) {

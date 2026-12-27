@@ -6,12 +6,12 @@
  *
  * Positions are numbers from 0. They can count bytes, characters, or anything
  * else, as long as you always count the same thing. The set never sees the text,
- * so it accepts any position.
+ * so it can't check that a position is inside it.
  *
  * Use one set for each kind of range, such as search matches or diagnostics.
  * Then rangeset_clear removes one kind and leaves the others.
  *
- * Every function accepts any integer argument. The rangeset pointer itself must
+ * No integer argument causes undefined behavior. The rangeset pointer itself must
  * be valid, except in rangeset_free, which accepts NULL.
  *
  * Threads: functions that take a const rangeset only read, so any number of
@@ -65,7 +65,9 @@ void rangeset_clear(rangeset *rs);
 /* The number of ranges in the set. */
 size_t rangeset_count(const rangeset *rs);
 
-/* Add a range. Returns 0 and changes nothing if end < start, a flag is unknown,
+/* Add a range. This is fast if the range starts at or after all the others. If
+ * not, the ranges after it have to move, so sort a long list by start before you
+ * add it. Returns 0 and changes nothing if end < start, a flag is unknown,
  * or memory runs out. */
 rangeset_id rangeset_add(rangeset *rs, size_t start, size_t end, unsigned flags,
                          uint64_t data);
@@ -93,8 +95,9 @@ bool rangeset_move(rangeset *rs, rangeset_id id, size_t start, size_t end);
  * That isn't always true if you report a deletion and then an insertion, so
  * report a replacement as one edit.
  *
- * This never fails or allocates memory. The new positions have to fit in a
- * size_t. */
+ * This never fails or allocates memory. Every new position has to fit in a size_t.
+ * If one doesn't, it wraps around, and the set can return wrong ranges from then
+ * on. So don't use SIZE_MAX to mean the end of the text. */
 void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n);
 
 /* Copy a range to *out. Returns false and leaves *out alone if the set has no
