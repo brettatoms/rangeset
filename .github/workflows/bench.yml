@@ -1,0 +1,32 @@
+# Times the library on x86-64 with different instruction sets. It runs only when
+# you start it: open the Actions tab, or run "gh workflow run bench.yml".
+name: Benchmark on x86-64
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  flags:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Describe the processor
+        run: |
+          lscpu | grep 'Model name' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          grep -q -w avx2 /proc/cpuinfo
+      - name: Run the tests with AVX2
+        run: |
+          make -B test CC=gcc CFLAGS='-O2 -march=x86-64-v3'
+          make -B test CC=clang CFLAGS='-O2 -march=x86-64-v3'
+      - name: Compare instruction sets
+        shell: bash
+        run: |
+          for cc in gcc clang; do
+            python3 -B bench/compare/flags.py "$cc -O2" \
+              "$cc -O2 -march=x86-64-v2" "$cc -O2 -march=x86-64-v3" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          done

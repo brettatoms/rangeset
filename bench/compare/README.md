@@ -29,6 +29,16 @@ You need C and C++ compilers, Rust, Node.js with npm, Python 3, Git, and `curl`.
 
 To get stable results, close other programs first.
 
+To compare compilers and flags for rangeset alone, pass them to `flags.py`. It needs
+only Python and the compilers:
+
+```sh
+python3 -B flags.py "gcc -O2" "gcc -O2 -march=x86-64-v2"
+```
+
+The workflow **Benchmark on x86-64** runs this script on GitHub. It runs only when you
+start it.
+
 ## Tasks
 
 The text has 2,000,000 characters, in lines of 40. Each range covers 8 characters, and the ranges
