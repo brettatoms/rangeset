@@ -130,6 +130,30 @@ the benchmark. In all of them together:
 
 A set with a single range uses 1.5 KB, and one with 33 ranges uses 4 KB.
 
+### Choose build flags
+
+`-O2` is a good default everywhere. On x86-64, other flags can help or hurt, depending
+on the compiler:
+
+| Compiler | Flags | Effect compared with `-O2` |
+|---|---|---|
+| Clang | `-O2 -march=x86-64-v3` | Edits take 30% to 52% less time |
+| Clang | `-O2 -march=x86-64-v2` | Edits take 12% to 30% less time |
+| Clang | `-O3` | No consistent difference |
+| GCC | `-O2 -march=x86-64-v3` | No difference |
+| GCC | `-O2 -march=x86-64-v2` | Most edits are slower, by up to 81% |
+| GCC | `-O3` | Adding and removing ranges takes 8% to 21% less time, but `many_cursors` takes 23% to 28% more |
+
+- **If every machine that runs your program has AVX2,** use Clang with
+  `-O2 -march=x86-64-v3`. The program doesn't run on processors without AVX2.
+- **If you use GCC,** don't add `-march=x86-64-v2`.
+- **On an Apple M3,** `-O3` makes no difference with Apple's Clang.
+
+These results are for 1,000 and 10,000 ranges, on GitHub's machines. The `-march` results
+at `-O2` come from an AMD EPYC 9V74 and an Intel Xeon 6975P-C, and the `-O3` results come
+from the Intel one only. Other processors and compiler versions can differ. To measure
+your own, use [`flags.py`](bench/compare/README.md).
+
 ## License
 
 rangeset is available under the [MIT license](LICENSE). The benchmark downloads code
