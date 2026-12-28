@@ -654,8 +654,7 @@ static size_t edit_block(rangeset *rs, size_t k, edit e, size_t *i) {
     rs->lows[k] = b->starts[0];
     rs->highs[k] = high - offset;
     *i = before;
-    /* If nothing is inside, last can be before first. */
-    return up_to_last > before ? up_to_last - before : 0;
+    return up_to_last - before;
 }
 
 void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n) {
