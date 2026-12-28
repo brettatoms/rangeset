@@ -1,5 +1,5 @@
-/* Neovim's marktree, which stores extmarks. A range is a pair of
- * marks, and a cursor is a single mark. */
+/* Neovim's marktree, which stores extmarks. A range is a pair of marks, and a
+ * cursor is a single mark. */
 #include "klib/kvec.h"
 #include "nvim/marktree.h"
 

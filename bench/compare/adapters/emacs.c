@@ -1,57 +1,64 @@
 /* The interval tree that Emacs uses for overlays. Like Emacs, this allocates each
- * node separately. Emacs frees them later, when it collects garbage. */
+ * node separately. Emacs frees them when it collects garbage, so this frees them
+ * at the end, outside of the timed part. */
 #include "itree.h"
 
 #include "../adapter.h"
 
 const int adapter_uses_lines = 0;
 
+typedef struct entry {
+    struct itree_node node;
+    struct entry *next; /* In a list of everything to free. */
+} entry;
+
 typedef struct {
     struct itree_tree *tree;
-    struct itree_node **nodes; /* From the benchmark's IDs, or NULL. */
-    uint32_t max_ids;
+    entry **entries; /* From the benchmark's IDs. */
+    entry *all;
 } set;
 
 void *adapter_new(uint32_t max_ids) {
     set *s = malloc(sizeof *s);
     s->tree = itree_create();
-    s->nodes = calloc(max_ids, sizeof *s->nodes);
-    s->max_ids = max_ids;
+    s->entries = malloc(max_ids * sizeof *s->entries);
+    s->all = NULL;
     return s;
-}
-
-void adapter_clear(void *p) {
-    set *s = p;
-    itree_clear(s->tree);
-    for (uint32_t i = 0; i < s->max_ids; i++) {
-        free(s->nodes[i]);
-        s->nodes[i] = NULL;
-    }
 }
 
 void adapter_free(void *p) {
     set *s = p;
-    adapter_clear(s);
+    itree_clear(s->tree);
     itree_destroy(s->tree);
-    free(s->nodes);
+    while (s->all != NULL) {
+        entry *next = s->all->next;
+        free(s->all);
+        s->all = next;
+    }
+    free(s->entries);
     free(s);
 }
 
 void adapter_add(void *p, uint32_t id, int64_t start, int64_t end,
                  unsigned flags) {
     set *s = p;
-    struct itree_node *node = malloc(sizeof *node);
-    itree_node_init(node, flags & BENCH_START_MOVES, flags & BENCH_END_MOVES,
+    entry *e = malloc(sizeof *e);
+    itree_node_init(&e->node, flags & BENCH_START_MOVES, flags & BENCH_END_MOVES,
                     (void *)(uintptr_t)id);
-    itree_insert(s->tree, node, start, end);
-    s->nodes[id] = node;
+    itree_insert(s->tree, &e->node, start, end);
+    e->next = s->all;
+    s->all = e;
+    s->entries[id] = e;
 }
 
 void adapter_remove(void *p, uint32_t id) {
     set *s = p;
-    itree_remove(s->tree, s->nodes[id]);
-    free(s->nodes[id]);
-    s->nodes[id] = NULL;
+    itree_remove(s->tree, &s->entries[id]->node);
+}
+
+void adapter_clear(void *p) {
+    set *s = p;
+    itree_clear(s->tree);
 }
 
 void adapter_edit(void *p, int64_t start, int64_t old_n, int64_t new_n) {
