@@ -184,6 +184,15 @@ static void model_run(const uint8_t *data, size_t size) {
         }
         rangeset_check(rs);
         check_ranges(rs, &m);
+
+        /* An ID that might not be in the set. */
+        rangeset_id guess = (rangeset_id)(take(&in) % 16) << 32 | take(&in) % 80;
+        bool present = false;
+        for (size_t i = 0; i < m.count; i++) present |= m.ranges[i].id == guess;
+        rangeset_range r;
+        REQUIRE(rangeset_get(rs, guess, &r) == present);
+        if (!present) REQUIRE(!rangeset_remove(rs, guess));
+
         size_t from = take(&in), to = take(&in);
         check_window(rs, &m, limited_sum(base, from % (2 * MODEL_POSITIONS)),
                      limited_sum(base, to % (2 * MODEL_POSITIONS)));

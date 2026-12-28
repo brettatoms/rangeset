@@ -171,6 +171,39 @@ static void a_smaller_set_reuses_its_memory(void) {
     rangeset_free(rs);
 }
 
+/* Each of these has to leave blocks that are full enough. */
+static void any_order_of_adding_is_compact(void) {
+    for (size_t order = 0; order < 4; order++) {
+        for (size_t in_order = 0; in_order <= 65; in_order++) {
+            rangeset *rs = new_set();
+            for (size_t i = 0; i < in_order; i++) rangeset_add(rs, i, i, 0, 0);
+            for (size_t i = 0; i < 300; i++) {
+                size_t inner = i % 2 == 0 ? i : 1000 - i;
+                size_t starts[] = {1000 - i, 1000 + i, inner, 500};
+                CHECK(rangeset_add(rs, starts[order], 2000, 0, 0) != 0);
+            }
+            rangeset_check(rs);
+            rangeset_free(rs);
+        }
+    }
+}
+
+/* Some editors use SIZE_MAX for a range that goes to the end of the text. */
+static void ranges_to_the_end_stay_there(void) {
+    rangeset *rs = new_set();
+    static rangeset_id ids[1000];
+    for (size_t i = 0; i < 1000; i++)
+        ids[i] = rangeset_add(rs, i * 10, i % 100 == 0 ? SIZE_MAX : i * 10 + 5, 0, 0);
+    for (size_t k = 0; k < 100; k++) rangeset_edit(rs, 5005, 0, 2);
+    rangeset_check(rs);
+    for (size_t i = 0; i < 1000; i++) {
+        size_t shift = i > 500 ? 200 : 0;
+        size_t end = i % 100 == 0 ? SIZE_MAX : i * 10 + 5 + shift;
+        CHECK(is(rs, ids[i], i * 10 + shift, end));
+    }
+    rangeset_free(rs);
+}
+
 static void moving_keeps_everything_else(void) {
     rangeset *rs = new_set();
     rangeset_id a = rangeset_add(rs, 10, 11, RANGESET_START_MOVES, 7);
@@ -230,6 +263,9 @@ static const struct {
     {5, 5, S | E, 5, 0, SIZE_MAX, SIZE_MAX, SIZE_MAX},
     {20, 30, 0, 10, 5, SIZE_MAX, SIZE_MAX, SIZE_MAX},
     {3, 30, 0, 10, 5, SIZE_MAX, 3, SIZE_MAX},
+    /* Nothing is after SIZE_MAX. */
+    {5, 9, 0, SIZE_MAX, 1, 3, 5, 9},
+    {5, SIZE_MAX, S | E, SIZE_MAX, 0, 3, 5, SIZE_MAX},
 };
 
 static void every_edit_rule_holds(void) {
@@ -329,6 +365,8 @@ int main(int argc, char **argv) {
     RUN(moving_keeps_everything_else);
     RUN(moving_works_without_memory);
     RUN(a_smaller_set_reuses_its_memory);
+    RUN(any_order_of_adding_is_compact);
+    RUN(ranges_to_the_end_stay_there);
     RUN(every_edit_rule_holds);
     RUN(ties_stay_in_order);
     RUN(failed_allocations_change_nothing);

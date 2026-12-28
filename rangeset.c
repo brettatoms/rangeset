@@ -326,7 +326,7 @@ static void insert_block(rangeset *rs, size_t k, size_t offset) {
     rs->used++;
     if (k < rs->pending_from) rs->pending_from++;
     set_offset(rs, k, offset);
-    rs->tops[k] = 0;
+    rs->lows[k] = rs->highs[k] = rs->tops[k] = 0;
     update_indexes(rs, k);
 }
 
@@ -390,20 +390,21 @@ static void place(rangeset *rs, rangeset_range r) {
     if (k > 0) k--;
     size_t i = starts_up_to(rs, k, r.start), changed = k;
 
-    if (block_at(rs, k)->count == BLOCK) {
+    if (i == BLOCK) {
+        /* It goes after a full block. Adding in order fills every block. */
+        k++;
+        i = 0;
+        if (k == rs->used || block_at(rs, k)->count == BLOCK)
+            insert_block(rs, k, offset_of(rs, k - 1));
+    } else if (block_at(rs, k)->count == BLOCK) {
+        size_t half = BLOCK / 2;
         insert_block(rs, k + 1, offset_of(rs, k));
-        if (i == BLOCK) { /* So that adding in order fills every block. */
+        transfer(rs, k + 1, k, half);
+        measure(rs, k);
+        measure(rs, k + 1);
+        if (i > half) {
             k++;
-            i = 0;
-        } else {
-            size_t half = BLOCK / 2;
-            transfer(rs, k + 1, k, half);
-            measure(rs, k);
-            measure(rs, k + 1);
-            if (i > half) {
-                k++;
-                i -= half;
-            }
+            i -= half;
         }
     }
 
@@ -585,7 +586,7 @@ typedef struct {
     size_t start, new_end;
     size_t first, last;
     size_t shift; /* Wraps around when the text gets shorter. */
-    size_t limit; /* A position after this one shifts to SIZE_MAX. */
+    size_t limit; /* A position after this one becomes SIZE_MAX. */
 } edit;
 
 static size_t new_position(edit e, size_t pos, bool moves) {
@@ -657,6 +658,18 @@ static size_t edit_block(rangeset *rs, size_t k, edit e, size_t *i) {
     return up_to_last - before;
 }
 
+/* Replace positions after limit with limit, in block k. */
+static void limit_block(rangeset *rs, size_t k, size_t limit) {
+    block *b = block_at(rs, k);
+    size_t offset = offset_of(rs, k);
+    for (size_t i = 0; i < b->count; i++) {
+        size_t start = b->starts[i] + offset, end = b->ends[i] + offset;
+        b->starts[i] = (start < limit ? start : limit) - offset;
+        b->ends[i] = (end < limit ? end : limit) - offset;
+    }
+    measure(rs, k);
+}
+
 void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n) {
     /* No position is after SIZE_MAX, so nothing can change. */
     if (rs->used == 0 || start == SIZE_MAX) return;
@@ -671,12 +684,16 @@ void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n) {
         e.last = old_n - 1 > SIZE_MAX - start ? SIZE_MAX : start + (old_n - 1);
     }
 
-    /* The blocks from stop on only shift. If a position would go past SIZE_MAX,
-     * there are none, and every range gets its new position separately. */
-    size_t stop = blocks_up_to(rs, e.last);
-    size_t end = rs->used - 1;
-    if (rs->tops[end] + offset_of(rs, end) > e.limit) stop = rs->used;
+    /* The blocks from stop on only shift. Positions that would go past SIZE_MAX
+     * first move to where they end up exactly there. That's the one case where
+     * the tops of those blocks change. */
+    size_t stop = blocks_up_to(rs, e.last), changed = stop;
     move_pending(rs, stop);
+    if (rs->tops[rs->used - 1] + offset_of(rs, rs->used - 1) > e.limit) {
+        changed = rs->used;
+        for (size_t j = stop; j < rs->used; j++)
+            if (rs->highs[j] + offset_of(rs, j) > e.limit) limit_block(rs, j, e.limit);
+    }
     rs->pending += e.shift;
 
     size_t k = stop;
@@ -696,7 +713,7 @@ void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n) {
         put_moving_last(rs, lo, hi);
         for (size_t j = lo.k; j <= hi.k; j++) measure(rs, j);
     }
-    update_tops(rs, k, stop);
+    update_tops(rs, k, changed);
 }
 
 /* --- Checks for tests --- */
@@ -740,6 +757,9 @@ void rangeset_check(const rangeset *rs) {
             VERIFY(slot_of(rs, r.id)->generation == r.id >> 32);
             VERIFY(slot_of(rs, r.id)->block == rs->numbers[k]);
         }
+        /* Neighbors with few ranges merge, so there are never too many blocks. */
+        VERIFY(k == 0 ||
+               b->count + block_at(rs, k - 1)->count > BLOCK / 2);
         if (high > top) top = high;
         VERIFY(rs->lows[k] == b->starts[0]);
         VERIFY(rs->highs[k] + offset == high);
