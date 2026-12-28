@@ -16,6 +16,11 @@ typedef struct bench_range {
     uint32_t id;
 } bench_range;
 
+/* Whether the project stores lines and columns. If so, each position is a line in
+ * the upper 32 bits and a column in the lower ones. Each line has 40 characters at
+ * first, and no edit crosses the end of a line. */
+extern const int adapter_uses_lines;
+
 /* IDs are below max_ids. Flags have the same meaning as in rangeset.h. An
  * adapter whose project can't express them uses the nearest setting, and
  * report.py leaves it out of the tasks where that matters. */

@@ -4,6 +4,8 @@
 
 #include "../adapter.h"
 
+const int adapter_uses_lines = 0;
+
 typedef struct {
     struct itree_tree *tree;
     struct itree_node **nodes; /* From the benchmark's IDs, or NULL. */

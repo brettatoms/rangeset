@@ -33,7 +33,8 @@ typedef struct {
     int64_t op, a, b, c, d;
 } record;
 
-static record *trace;
+static record *trace;    /* With the positions that the adapter needs. */
+static record *original; /* With offsets. */
 static size_t length, timed_part;
 static uint32_t max_ids;
 static bench_range *out;
@@ -76,13 +77,73 @@ static void load(const char *path) {
     if (out == NULL) exit(2);
 }
 
+/* The offset of each line's first character. */
+#define LINE 40
+#define LINES (2100000 / LINE)
+static int64_t lines[LINES];
+
+static void reset_lines(void) {
+    for (int64_t i = 0; i < LINES; i++) lines[i] = i * LINE;
+}
+
+static int64_t to_position(int64_t offset) {
+    int64_t lo = 0, hi = LINES;
+    while (hi - lo > 1) {
+        int64_t mid = (lo + hi) / 2;
+        if (lines[mid] <= offset)
+            lo = mid;
+        else
+            hi = mid;
+    }
+    return lo << 32 | (offset - lines[lo]);
+}
+
+static int64_t to_offset(int64_t position) {
+    return lines[position >> 32] + (position & INT32_MAX);
+}
+
+static void edit_lines(record r) {
+    for (int64_t i = to_position(r.a) >> 32; ++i < LINES;) lines[i] += r.c - r.b;
+}
+
+/* Replace offsets with lines and columns, before anything is timed. */
+static void convert(void) {
+    original = trace;
+    if (!adapter_uses_lines) return;
+    trace = malloc(length * sizeof(record));
+    if (trace == NULL) exit(2);
+    reset_lines();
+    for (size_t i = 0; i < length; i++) {
+        record r = trace[i] = original[i];
+        if (r.op == ADD) {
+            trace[i].b = to_position(r.b);
+            trace[i].c = to_position(r.c);
+        } else if (r.op == EDIT) {
+            trace[i].a = to_position(r.a);
+            edit_lines(r);
+        } else if (r.op == QUERY) {
+            trace[i].a = to_position(r.a);
+            trace[i].b = to_position(r.b);
+        }
+    }
+    reset_lines();
+}
+
 static int by_id(const void *a, const void *b) {
     uint32_t x = ((const bench_range *)a)->id, y = ((const bench_range *)b)->id;
     return (x > y) - (x < y);
 }
 
 static void print_query(void *set, int64_t start, int64_t end) {
-    size_t n = adapter_query(set, start, end, out);
+    size_t n = adapter_uses_lines
+                   ? adapter_query(set, to_position(start), to_position(end), out)
+                   : adapter_query(set, start, end, out);
+    if (adapter_uses_lines) {
+        for (size_t i = 0; i < n; i++) {
+            out[i].start = to_offset(out[i].start);
+            out[i].end = to_offset(out[i].end);
+        }
+    }
     qsort(out, n, sizeof *out, by_id);
     printf("query %" PRId64 " %" PRId64 "\n", start, end);
     for (size_t i = 0; i < n; i++)
@@ -96,11 +157,14 @@ static void replay(void *set, size_t from, size_t to, int print) {
         switch (r.op) {
         case ADD: adapter_add(set, (uint32_t)r.a, r.b, r.c, (unsigned)r.d); break;
         case REMOVE: adapter_remove(set, (uint32_t)r.a); break;
-        case EDIT: adapter_edit(set, r.a, r.b, r.c); break;
+        case EDIT:
+            adapter_edit(set, r.a, r.b, r.c);
+            if (print && adapter_uses_lines) edit_lines(original[i]);
+            break;
         case CLEAR: adapter_clear(set); break;
         case QUERY:
             if (print)
-                print_query(set, r.a, r.b);
+                print_query(set, original[i].a, original[i].b);
             else
                 sink = adapter_query(set, r.a, r.b, out);
             break;
@@ -111,6 +175,7 @@ static void replay(void *set, size_t from, size_t to, int print) {
 int main(int argc, char **argv) {
     if (argc != 3) return 2;
     load(argv[2]);
+    convert();
     if (strcmp(argv[1], "check") == 0) {
         void *set = adapter_new(max_ids);
         replay(set, 0, length, 1);
@@ -136,7 +201,9 @@ int main(int argc, char **argv) {
         replay(set, 0, timed_part, 0);
         size_t after = heap_bytes();
         printf("%.0f\n", (double)(after - before) /
-                             (double)adapter_query(set, 0, EVERYTHING, out));
+                             (double)adapter_query(
+                                 set, 0, adapter_uses_lines ? INT64_MAX : EVERYTHING,
+                                 out));
         adapter_free(set);
     } else {
         return 2;

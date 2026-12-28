@@ -11,6 +11,10 @@ mod marker_tree;
 use marker_tree::IntervalTree;
 use std::ffi::c_void;
 
+#[no_mangle]
+#[allow(non_upper_case_globals)]
+pub static adapter_uses_lines: i32 = 0;
+
 #[repr(C)]
 pub struct BenchRange {
     start: i64,

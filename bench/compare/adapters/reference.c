@@ -5,6 +5,8 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
+const int adapter_uses_lines = 0;
+
 typedef struct {
     int64_t start, end;
     unsigned flags;
