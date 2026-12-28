@@ -78,9 +78,10 @@ replacement as one edit.
 - An anchor, such as a bookmark or a cursor, is a range with the same start and end.
   To keep it before text that's typed there, pass no flags. To keep it after that
   text, pass both.
-- Add ranges in order of their start when you can. Adding one before others is slower.
-- Every position has to fit in a `size_t`, before and after each edit. Don't use
-  `SIZE_MAX` to mean the end of the text.
+- A position that would be more than `SIZE_MAX` becomes `SIZE_MAX`. You can use
+  `SIZE_MAX` for a range that goes to the end of the text, but if you delete text before
+  it, that end moves back too.
+- No argument can break a set. An ID that isn't in the set, or not any more, is refused.
 - Use one set for each kind of range, and report each edit to every set. Clearing one
   kind is then a single call.
 - Ranges with the same start come back in no particular order. If the order matters
@@ -88,57 +89,46 @@ replacement as one edit.
 - A query also returns ranges that only touch the edge of the window.
 - If you delete text and undo it, ranges that were inside the text stay empty. An
   editor can save them before the deletion.
-- `rangeset_edit` never fails and never allocates memory.
+- `rangeset_edit` never fails and never allocates memory. `rangeset_move` works even if
+  memory runs out.
 - There's no locking. Any number of threads can read at the same time, but a change
   needs exclusive access.
 
 ## Performance
 
-rangeset keeps ranges in sorted arrays. Every edit, query, and lookup by ID looks at
-the ranges one by one. That's simple and compact, and with 100 ranges it's faster than
-the trees in most tasks. With 1,000 or more, the trees are faster in most tasks.
+rangeset keeps ranges in blocks of up to 32, in order. An edit changes one number for
+all the later ranges, and updates only the blocks that it touches.
 
 The following table compares it with the structures in other editors, with 10,000
 ranges. Lower is better:
 
 | Task | rangeset | Neovim | Emacs | Atom | fresh |
 |---|---|---|---|---|---|
-| `type_and_redraw` | 436 µs | 36 µs | 22 µs | 431 µs | 31 µs |
-| `type_at_start` | 357 µs | 36 µs | 18 µs | 383 µs | 33 µs |
-| `type_at_range_end` | 436 µs | 37 µs | 23 µs | 436 µs | – |
-| `edit_between_adjacent` | 376 µs | 38 µs | 30 µs | – | 37 µs |
-| `rename` | 294 µs | 19 µs | 31 µs | 217 µs | – |
-| `replace_all` | 8,795 µs | 464 µs | 983 µs | 2,256 µs | 113,498 µs |
-| `many_cursors` | 5,532 µs | 368 µs | 556 µs | 1,593 µs | 460 µs |
-| `refresh` | 116 µs | 1,576 µs | 681 µs | 4,105 µs | 1,556 µs |
-| `refresh_unsorted` | 12,420 µs | 3,308 µs | 543 µs | 6,835 µs | 1,767 µs |
-| `add_and_remove` | 6,832 µs | 561 µs | 65 µs | 871 µs | 581 µs |
-| `long_ranges` | 687 µs | 2,431 µs | 2,817 µs | 43,034 µs | – |
-| `page_through` | 1,280 µs | 241 µs | 92 µs | 1,653 µs | 192 µs |
+| `type_and_redraw` | 11 µs | 29 µs | 24 µs | 419 µs | 32 µs |
+| `type_at_start` | 9.6 µs | 28 µs | 19 µs | 373 µs | 32 µs |
+| `type_at_range_end` | 8.4 µs | 30 µs | 25 µs | 437 µs | – |
+| `edit_between_adjacent` | 13 µs | 31 µs | 32 µs | – | 36 µs |
+| `rename` | 8.0 µs | 14 µs | 33 µs | 216 µs | – |
+| `replace_all` | 230 µs | 274 µs | 1,034 µs | 2,328 µs | 109,596 µs |
+| `many_cursors` | 142 µs | 251 µs | 597 µs | 1,599 µs | 467 µs |
+| `refresh` | 285 µs | 1,604 µs | 802 µs | 4,096 µs | 1,540 µs |
+| `refresh_unsorted` | 783 µs | 3,094 µs | 730 µs | 6,645 µs | 1,726 µs |
+| `add_and_remove` | 163 µs | 509 µs | 71 µs | 783 µs | 562 µs |
+| `long_ranges` | 428 µs | 2,445 µs | 2,923 µs | 42,834 µs | – |
+| `page_through` | 49 µs | 238 µs | 96 µs | 1,558 µs | 191 µs |
 
-- **Typing** takes about 4 µs for each character, including finding the ranges on the
-  screen. The trees in Neovim and Emacs take less than 0.4 µs. A person can't notice
-  either one, because a screen that refreshes 120 times a second has 8,300 µs for each
-  frame.
-- **Many edits at the same time** are the weak spot. 3,240 replacements take about
-  8,800 µs, which is longer than one frame.
-- **Replacing every range**, as when new diagnostics arrive, is 6 to 35 times faster
-  than in the trees if you add the ranges in order. In random order, it's 2 to 23 times
-  slower than in the trees, so sort a long list by start before you add it.
-- **Long ranges** that overlap are at least 3 times faster than in the trees.
-- **Memory** is about 60 bytes for each range, compared with 80 in Emacs and 280 in
-  Neovim.
+These are times for a whole task, such as typing 100 characters and finding the ranges
+on the screen after each one. [bench/compare](bench/compare/README.md) explains the
+tasks and the dashes, has the results for 100 to 100,000 ranges, and shows how to repeat
+the benchmark. In all of them together:
 
-With 1,000 ranges, rangeset is 8 times faster or more in every task.
-[bench/compare](bench/compare/README.md) has all the results, explains the dashes, and
-shows how to repeat the benchmark.
+- **rangeset is the fastest** of the C, C++, and Rust projects in 39 of 48 results.
+- **Adding and removing single ranges in random order** is the weak spot. Emacs's tree
+  is about 2 times faster, and 10 times faster with 100,000 ranges. There, rangeset
+  takes about 1.2 µs to remove a range and add another one.
+- **Memory** is 60 to 89 bytes for each range, which is the least of these projects.
 
-To choose a structure, consider the following:
-
-- **rangeset** suits editors with up to about 10,000 ranges of each kind, and ones that
-  often replace all of them with a sorted list.
-- **A tree** suits editors that keep 100,000 ranges or more, or that make thousands of
-  edits in one command.
+A set with a single range uses 1.5 KB, and one with 33 ranges uses 4 KB.
 
 ## License
 
@@ -152,6 +142,10 @@ To run the tests, the sanitizers, the C++ check, and the static analyzer, run
 `make check`. To fuzz for 60 seconds, run `make fuzz`. Fuzzing needs a version of Clang
 that includes libFuzzer, which Apple's version doesn't. On Linux, you can also run
 `make valgrind`.
+
+The tests run twice with sanitizers: with normal blocks, and with blocks of 4 ranges,
+which split and merge all the time. After each step of the random test, a function
+verifies the whole structure.
 
 The fuzzer and the random test share `test/model.h`, which compares every query with a
 plain list after each operation.

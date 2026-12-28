@@ -4,6 +4,7 @@ MODE is a task name, memory, or test. Without it, time every task.
 """
 import concurrent.futures
 import os
+import statistics
 import subprocess
 import sys
 
@@ -114,12 +115,19 @@ def times(only):
             table(names, ((f"`{t}`", cells) for t, cells in rows), "Task")
 
 
+def bytes_for_each(name, n):
+    # Node.js sometimes frees unrelated memory during the measurement.
+    runs = 7 if name in SCRIPTS else 1
+    values = [int(replay(name, "memory", "type_and_redraw", n)) for _ in range(runs)]
+    return statistics.median(values)
+
+
 def memory():
     for names in filter(None, [NATIVE, SCRIPTS]):
         rows = (
             (
                 f"{n:,}",
-                [replay(name, "memory", "type_and_redraw", n).strip() for name in names],
+                [bytes_for_each(name, n) for name in names],
             )
             for n in tasks.COUNTS
         )
