@@ -634,26 +634,28 @@ static void put_moving_last(rangeset *rs, spot lo, spot hi) {
     }
 }
 
-/* Apply an edit to the ends in block k. */
-static void edit_ends(rangeset *rs, size_t k, edit e) {
+/* Apply an edit to block k. The ranges whose start was inside are next to each
+ * other. Set *i to the index of the first one, and return how many there are. */
+static size_t edit_block(rangeset *rs, size_t k, edit e, size_t *i) {
     block *b = block_at(rs, k);
     size_t offset = offset_of(rs, k), n = b->count;
-    for (size_t i = 0; i < n; i++)
-        b->ends[i] = new_position(e, b->ends[i] + offset,
-                                  b->flags[i] & RANGESET_END_MOVES) - offset;
-}
-
-/* Apply an edit to the starts in block k, from index i. */
-static void edit_starts(rangeset *rs, size_t k, size_t i, edit e) {
-    block *b = block_at(rs, k);
-    size_t offset = offset_of(rs, k), n = b->count;
-    for (; i < n; i++) {
-        size_t start = new_position(e, b->starts[i] + offset,
-                                    b->flags[i] & RANGESET_START_MOVES);
-        size_t end = b->ends[i] + offset;
-        b->starts[i] = start - offset;
-        b->ends[i] = (end < start ? start : end) - offset;
+    size_t high = 0, before = 0, up_to_last = 0;
+    for (size_t j = 0; j < n; j++) {
+        size_t start = b->starts[j] + offset, end = b->ends[j] + offset;
+        before += start < e.first;
+        up_to_last += start <= e.last;
+        start = new_position(e, start, b->flags[j] & RANGESET_START_MOVES);
+        end = new_position(e, end, b->flags[j] & RANGESET_END_MOVES);
+        end = end < start ? start : end;
+        high = end > high ? end : high;
+        b->starts[j] = start - offset;
+        b->ends[j] = end - offset;
     }
+    rs->lows[k] = b->starts[0];
+    rs->highs[k] = high - offset;
+    *i = before;
+    /* If nothing is inside, last can be before first. */
+    return up_to_last > before ? up_to_last - before : 0;
 }
 
 void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n) {
@@ -670,10 +672,6 @@ void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n) {
         e.last = old_n - 1 > SIZE_MAX - start ? SIZE_MAX : start + (old_n - 1);
     }
 
-    /* The first block that can have a start at or after first. */
-    size_t from = e.first == 0 ? 0 : blocks_up_to(rs, e.first - 1);
-    if (from > 0) from--;
-
     /* The blocks from stop on only shift. If a position would go past SIZE_MAX,
      * there are none, and every range gets its new position separately. */
     size_t stop = blocks_up_to(rs, e.last);
@@ -688,18 +686,12 @@ void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n) {
     while (k > 0 && rs->tops[k - 1] + offset_of(rs, k - 1) >= e.first) {
         k--;
         if (rs->highs[k] + offset_of(rs, k) < e.first) continue;
-        edit_ends(rs, k, e);
-        if (k >= from) {
-            size_t i = e.first == 0 ? 0 : starts_up_to(rs, k, e.first - 1);
-            size_t after = starts_up_to(rs, k, e.last);
-            edit_starts(rs, k, i, e);
-            if (i < after) {
-                if (!found) hi = (spot){k, after - 1};
-                lo = (spot){k, i};
-                found = true;
-            }
+        size_t i, inside = edit_block(rs, k, e, &i);
+        if (inside > 0) {
+            if (!found) hi = (spot){k, i + inside - 1};
+            lo = (spot){k, i};
+            found = true;
         }
-        measure(rs, k);
     }
     if (found && new_n > 0) {
         put_moving_last(rs, lo, hi);
