@@ -408,12 +408,13 @@ static void place(rangeset *rs, rangeset_range r) {
     }
 
     block *b = block_at(rs, k);
-    size_t n = b->count;
+    size_t n = b->count, offset = offset_of(rs, k);
     set_count(b, n + 1);
     copy_ranges(b, i + 1, b, i, n - i);
-    set_range(b, i, offset_of(rs, k), r);
+    set_range(b, i, offset, r);
     slot_of(rs, r.id)->block = rs->numbers[k];
-    measure(rs, k);
+    if (i == 0) rs->lows[k] = b->starts[0];
+    if (n == 0 || r.end > rs->highs[k] + offset) rs->highs[k] = r.end - offset;
     update_tops(rs, changed, changed + 2);
 }
 
@@ -426,8 +427,9 @@ static bool find(const rangeset *rs, rangeset_id id, size_t *k, size_t *i) {
         return false;
     const block *b = rs->blocks[rs->slots[number].block];
     *k = rs->indexes[rs->slots[number].block];
+    /* Without an early exit, this loop is faster. */
     *i = 0;
-    while (b->ids[*i] != id) ++*i;
+    for (size_t j = 0; j < b->count; j++) *i += b->ids[j] == id ? j : 0;
     return true;
 }
 
@@ -435,9 +437,10 @@ static bool find(const rangeset *rs, rangeset_id id, size_t *k, size_t *i) {
  * have few ranges. */
 static void take_out(rangeset *rs, size_t k, size_t i) {
     block *b = block_at(rs, k);
-    copy_ranges(b, i, b, i + 1, b->count - i - 1);
-    set_count(b, b->count - 1);
-    size_t n = b->count;
+    size_t n = b->count - 1;
+    bool measured = i > 0 && b->ends[i] != rs->highs[k];
+    copy_ranges(b, i, b, i + 1, n - i);
+    set_count(b, n);
     if (n == 0) {
         remove_block(rs, k);
         update_tops(rs, k, k);
@@ -446,11 +449,14 @@ static void take_out(rangeset *rs, size_t k, size_t i) {
     if (k + 1 < rs->used && n + block_at(rs, k + 1)->count <= BLOCK / 2) {
         transfer(rs, k, k + 1, 0);
         remove_block(rs, k + 1);
+        measured = false;
     } else if (k > 0 && n + block_at(rs, k - 1)->count <= BLOCK / 2) {
         k--;
         transfer(rs, k, k + 1, 0);
         remove_block(rs, k + 1);
+        measured = false;
     }
+    if (measured) return;
     measure(rs, k);
     update_tops(rs, k, k + 1);
 }
