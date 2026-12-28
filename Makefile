@@ -15,6 +15,9 @@ WARN := -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion \
 	-Wmissing-prototypes -Wvla -Wundef
 SAN := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
 	-fno-omit-frame-pointer
+CHECKED := -DRANGESET_CHECK
+# Blocks split and merge all the time with these settings, and slots wear out.
+SMALL := $(CHECKED) -DBLOCK=4 -DLAST_GENERATION=5
 
 # The newest Homebrew LLVM, or clang from PATH. Apple's clang has no libFuzzer.
 FUZZ_CC ?= $(or $(lastword $(sort $(wildcard /opt/homebrew/opt/llvm*/bin/clang))),clang)
@@ -37,22 +40,26 @@ $(B)/librangeset.a: $(B)/rangeset.o
 	$(AR) rcs $@ $^
 
 $(B)/test: test/test_rangeset.c $(DEPS) | $(B)
-	$(CC) $(STD) $(WARN) -Werror $(CFLAGS) $(TEST) -o $@
+	$(CC) $(STD) $(WARN) -Werror $(CHECKED) $(CFLAGS) $(TEST) -o $@
 
 $(B)/test-san: test/test_rangeset.c $(DEPS) | $(B)
-	$(CC) $(STD) $(WARN) -Werror $(SAN) $(TEST) -o $@
+	$(CC) $(STD) $(WARN) -Werror $(CHECKED) $(SAN) $(TEST) -o $@
+
+$(B)/test-san-small: test/test_rangeset.c $(DEPS) | $(B)
+	$(CC) $(STD) $(WARN) -Werror $(SMALL) $(SAN) $(TEST) -o $@
 
 $(B)/test-cpp: test/test_cpp.cc $(B)/librangeset.a
 	$(CXX) $(CXXFLAGS) -Wall -Wextra -Werror $< $(B)/librangeset.a -o $@
 
 $(B)/fuzz: fuzz/fuzz_rangeset.c $(DEPS) | $(B)
-	$(FUZZ_CC) $(STD) $(SAN) -fsanitize=fuzzer fuzz/fuzz_rangeset.c rangeset.c -o $@
+	$(FUZZ_CC) $(STD) $(SMALL) $(SAN) -fsanitize=fuzzer fuzz/fuzz_rangeset.c rangeset.c -o $@
 
 test: $(B)/test
 	./$<
 
-sanitize: $(B)/test-san
-	./$<
+sanitize: $(B)/test-san $(B)/test-san-small
+	./$(B)/test-san
+	./$(B)/test-san-small
 
 valgrind: $(B)/test
 	valgrind --quiet --error-exitcode=1 --leak-check=full \

@@ -11,8 +11,9 @@
  * Use one set for each kind of range, such as search matches or diagnostics.
  * Then rangeset_clear removes one kind and leaves the others.
  *
- * No integer argument causes undefined behavior. The rangeset pointer itself must
- * be valid, except in rangeset_free, which accepts NULL.
+ * Every function accepts any integer argument, and no argument can break the set.
+ * The rangeset pointer itself must be valid, except in rangeset_free, which
+ * accepts NULL.
  *
  * Threads: functions that take a const rangeset only read, so any number of
  * threads can call them at the same time. A change needs exclusive access.
@@ -30,7 +31,8 @@ extern "C" {
 
 typedef struct rangeset rangeset;
 
-/* 0 is never a valid ID. A set doesn't reuse IDs, even after rangeset_clear.
+/* 0 is never a valid ID. A set doesn't reuse IDs, even after rangeset_clear, and
+ * it recognizes the ID of a range that was removed.
  * Each set has its own IDs, so don't use an ID from one set with another. */
 typedef uint64_t rangeset_id;
 
@@ -65,16 +67,14 @@ void rangeset_clear(rangeset *rs);
 /* The number of ranges in the set. */
 size_t rangeset_count(const rangeset *rs);
 
-/* Add a range. This is fast if the range starts at or after all the others. If
- * not, the ranges after it have to move, so sort a long list by start before you
- * add it. Returns 0 and changes nothing if end < start, a flag is unknown,
- * or memory runs out. */
+/* Add a range. Returns 0 and changes nothing if end < start, a flag is unknown,
+ * or memory runs out. A long list is faster to add in order of start. */
 rangeset_id rangeset_add(rangeset *rs, size_t start, size_t end, unsigned flags,
                          uint64_t data);
 
 /* Remove a range, or give it a new start and end. These return false and change
  * nothing if the set has no range with this ID. rangeset_move also returns false
- * if end < start. Neither one allocates memory. */
+ * if end < start. Neither one fails if memory runs out. */
 bool rangeset_remove(rangeset *rs, rangeset_id id);
 bool rangeset_move(rangeset *rs, rangeset_id id, size_t start, size_t end);
 
@@ -95,9 +95,8 @@ bool rangeset_move(rangeset *rs, rangeset_id id, size_t start, size_t end);
  * That isn't always true if you report a deletion and then an insertion, so
  * report a replacement as one edit.
  *
- * This never fails or allocates memory. Every new position has to fit in a size_t.
- * If one doesn't, it wraps around, and the set can return wrong ranges from then
- * on. So don't use SIZE_MAX to mean the end of the text. */
+ * This never fails or allocates memory. A position that would be more than
+ * SIZE_MAX becomes SIZE_MAX. */
 void rangeset_edit(rangeset *rs, size_t start, size_t old_n, size_t new_n);
 
 /* Copy a range to *out. Returns false and leaves *out alone if the set has no

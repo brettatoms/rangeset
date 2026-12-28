@@ -93,6 +93,84 @@ static void removed_ids_stay_invalid(void) {
     rangeset_free(rs);
 }
 
+static void unknown_ids_are_refused(void) {
+    rangeset *rs = new_set();
+    rangeset_id removed = rangeset_add(rs, 1, 2, 0, 0);
+    rangeset_add(rs, 3, 4, 0, 0);
+    rangeset_add(rs, 5, 6, 0, 0);
+    rangeset_remove(rs, removed);
+    size_t found = 0;
+    rangeset_range r;
+    for (uint64_t high = 0; high < 10; high++)
+        for (uint64_t low = 0; low < 10; low++)
+            found += rangeset_get(rs, high << 32 | low, &r);
+    CHECK(found == 2);
+    CHECK(!rangeset_get(rs, UINT64_MAX, &r) && !rangeset_remove(rs, UINT64_MAX));
+    rangeset_free(rs);
+}
+
+static int compare_ids(const void *a, const void *b) {
+    rangeset_id x = *(const rangeset_id *)a, y = *(const rangeset_id *)b;
+    return (x > y) - (x < y);
+}
+
+static void ids_are_never_repeated(void) {
+    rangeset *rs = new_set();
+    static rangeset_id ids[1000];
+    for (size_t i = 0; i < 1000; i++) {
+        if (i % 100 == 99) rangeset_clear(rs);
+        ids[i] = rangeset_add(rs, i, i, 0, 0);
+        CHECK(ids[i] != 0);
+        if (i % 3 != 0) CHECK(rangeset_remove(rs, ids[i]));
+    }
+    qsort(ids, 1000, sizeof ids[0], compare_ids);
+    for (size_t i = 1; i < 1000; i++) CHECK(ids[i - 1] != ids[i]);
+    rangeset_free(rs);
+}
+
+static void moving_works_without_memory(void) {
+    test_heap heap = {.calls = 0};
+    rangeset_allocator a = heap_allocator(&heap);
+    rangeset *rs = rangeset_new(&a);
+    REQUIRE(rs != NULL);
+    static rangeset_id ids[1000];
+    for (size_t i = 0; i < 1000; i++)
+        CHECK((ids[i] = rangeset_add(rs, i * 10, i * 10 + 5, 0, i)) != 0);
+    heap.fail_all = true;
+    for (size_t round = 1; round < 3; round++) {
+        for (size_t i = 0; i < 1000; i++) {
+            size_t to = i * 7919 * round % 10007;
+            CHECK(rangeset_move(rs, ids[i], to, to + round));
+        }
+        for (size_t i = 0; i < 1000; i++) {
+            size_t to = i * 7919 * round % 10007;
+            CHECK(is(rs, ids[i], to, to + round));
+        }
+    }
+    CHECK(heap.failures > 0);
+    rangeset_check(rs);
+    rangeset_free(rs);
+    REQUIRE(heap.live_blocks == 0);
+}
+
+static void a_smaller_set_reuses_its_memory(void) {
+    test_heap heap = {.calls = 0};
+    rangeset_allocator a = heap_allocator(&heap);
+    rangeset *rs = rangeset_new(&a);
+    REQUIRE(rs != NULL);
+    static rangeset_id ids[10000];
+    for (size_t i = 0; i < 10000; i++) ids[i] = rangeset_add(rs, i, i, 0, 0);
+    size_t bytes = heap.live_bytes;
+    for (size_t i = 0; i < 10000; i++)
+        if (i % 100 != 0) CHECK(rangeset_remove(rs, ids[i]));
+    rangeset_check(rs);
+    for (size_t i = 0; i < 5000; i++)
+        CHECK(rangeset_add(rs, i * 7919 % 10007, 20000, 0, 0) != 0);
+    CHECK(rangeset_count(rs) == 5100 && heap.live_bytes == bytes);
+    rangeset_check(rs);
+    rangeset_free(rs);
+}
+
 static void moving_keeps_everything_else(void) {
     rangeset *rs = new_set();
     rangeset_id a = rangeset_add(rs, 10, 11, RANGESET_START_MOVES, 7);
@@ -146,6 +224,12 @@ static const struct {
     {20, SIZE_MAX, 0, 10, SIZE_MAX - 9, 5, 10, 10},
     /* Here, SIZE_MAX is just after the replaced text. */
     {20, SIZE_MAX, 0, 10, SIZE_MAX - 10, 5, 10, 15},
+    /* Positions stop at SIZE_MAX. */
+    {5, SIZE_MAX, 0, 0, 0, 3, 8, SIZE_MAX},
+    {SIZE_MAX - 1, SIZE_MAX, 0, 0, 0, 3, SIZE_MAX, SIZE_MAX},
+    {5, 5, S | E, 5, 0, SIZE_MAX, SIZE_MAX, SIZE_MAX},
+    {20, 30, 0, 10, 5, SIZE_MAX, SIZE_MAX, SIZE_MAX},
+    {3, 30, 0, 10, 5, SIZE_MAX, 3, SIZE_MAX},
 };
 
 static void every_edit_rule_holds(void) {
@@ -184,7 +268,7 @@ static void ties_stay_in_order(void) {
 static void failed_allocations_change_nothing(void) {
     size_t failed = 1;
     for (size_t n = 1; failed > 0; n++) {
-        test_heap heap = {0, 0, 0, 0, 0};
+        test_heap heap = {.calls = 0};
         rangeset_allocator a = heap_allocator(&heap);
         heap.fail_in = n;
         rangeset *rs = rangeset_new(&a);
@@ -240,7 +324,11 @@ int main(int argc, char **argv) {
     RUN(queries_find_what_touches_the_window);
     RUN(clearing_removes_every_range);
     RUN(removed_ids_stay_invalid);
+    RUN(unknown_ids_are_refused);
+    RUN(ids_are_never_repeated);
     RUN(moving_keeps_everything_else);
+    RUN(moving_works_without_memory);
+    RUN(a_smaller_set_reuses_its_memory);
     RUN(every_edit_rule_holds);
     RUN(ties_stay_in_order);
     RUN(failed_allocations_change_nothing);

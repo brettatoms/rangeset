@@ -33,13 +33,15 @@ jobs:
         run: make sanitize
 
   valgrind:
-    name: Valgrind and static analysis
+    name: Valgrind, static analysis, and 32-bit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update && sudo apt-get install -y clang valgrind
+      - run: sudo apt-get update && sudo apt-get install -y clang gcc-multilib valgrind
       - run: make valgrind
       - run: make analyze
+      - name: Run the tests as a 32-bit program
+        run: make -B test CC='gcc -m32'
 
   fuzz:
     name: Fuzzing

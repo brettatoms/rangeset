@@ -23,12 +23,13 @@ typedef struct {
     size_t calls;
     size_t fail_in; /* Fail the Nth call from now. 0 means never. */
     size_t failures;
+    bool fail_all;
 } test_heap;
 
 static void *heap_alloc(void *ctx, size_t size) {
     test_heap *h = ctx;
     h->calls++;
-    if (h->fail_in > 0 && --h->fail_in == 0) {
+    if (h->fail_all || (h->fail_in > 0 && --h->fail_in == 0)) {
         h->failures++;
         return NULL;
     }
