@@ -154,6 +154,24 @@ at `-O2` come from an AMD EPYC 9V74 and an Intel Xeon 6975P-C, and the `-O3` res
 from the Intel one only. Other processors and compiler versions can differ. To measure
 your own, use [`flags.py`](bench/compare/README.md).
 
+## Design tradeoffs
+
+rangeset aims to be the fastest in its class and to work everywhere. It doesn't fully meet
+these goals in the following cases:
+
+- **Adding and removing single ranges in random order is slower than in Emacs's tree,** by 2
+  to 10 times. Ranges are in sorted blocks, so a change moves the other ranges in its block.
+  In return, ranges that are used together are next to each other in memory, which makes
+  edits and queries fast. If you replace all the ranges of one kind, clear the set and add
+  them in order.
+- **There's no SIMD code.** The loops are simple enough for compilers to use SIMD on their
+  own, and the effect depends on the [build flags](#choose-build-flags). Handwritten SIMD
+  hasn't been tried.
+- **Small sets use more memory for each range,** because a block has room for 32. A set with a
+  single range uses 1.5 KB.
+- **Windows is untested.** The code compiles for Windows with Zig's C compiler, but the tests
+  haven't run there. Microsoft's compiler hasn't been tried.
+
 ## License
 
 rangeset is available under the [MIT license](LICENSE). The benchmark downloads code
